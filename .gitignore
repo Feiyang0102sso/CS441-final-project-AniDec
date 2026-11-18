@@ -1,0 +1,36 @@
+# --- IDE configuration file ---
+.idea/
+
+# --- Python cached files (standard ignore) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# --- environment ---
+.venv/
+.cache/
+
+# --- LOGS ---
+*.log
+
+CKPTS/
+my_new_shearlet_model/
+output_dir/
+
+
+*.zip
+
+*_model/
+
+dataset_report.txt
+
+AniXplore_Code_Architecture.md
+model.md
+test_results_confusion/
+paper_scripts/
+count_dataset.py
+_papers/
+
+# --- local reference copy of the old training scripts ---
+_legacy/
