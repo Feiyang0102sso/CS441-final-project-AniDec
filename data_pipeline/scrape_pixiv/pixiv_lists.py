@@ -1,6 +1,6 @@
-"""Tag blocklists shared by the Pixiv scrapers.
+"""Tag lists shared by the Pixiv scrapers: NSFW / AI blocklists, AI search words, generator hints.
 
-Edit freely; scrape_pixiv_real.py imports this file at start-up.
+Edit freely; the scrapers import this file at start-up.
 The artist list lives in artists.txt, so other users can swap in their own.
 Tag matching is case-insensitive and checks both the original tag and its English
 translation. A work is skipped if ANY of its tags hits a list below.
@@ -45,4 +45,32 @@ AI_TAG_KEYWORDS = [
 # Exact match: a bare "AI" tag (substring "ai" would hit far too many tags).
 AI_TAGS_EXACT = [
     "ai",
+]
+
+# ================== AI scraper (scrape_pixiv_ai.py) ==================
+# Tag searches used to find AI works. Results are still required to carry
+# Pixiv's own AI flag (illust_ai_type == 2), so a loose word is harmless.
+AI_SEARCH_WORDS = [
+    "AIイラスト",
+    "AI生成",
+    "NovelAI",
+    "NijiJourney",
+    "StableDiffusion",
+]
+
+# (substring in a lower-cased tag, generator label) pairs.
+# Only a coarse, self-reported hint of the generator; most AI works name none.
+GENERATOR_TAG_HINTS = [
+    ("novelai", "NovelAI"),
+    ("nijijourney", "NijiJourney"),
+    ("niji journey", "NijiJourney"),
+    ("midjourney", "Midjourney"),
+    ("stablediffusion", "StableDiffusion"),
+    ("stable diffusion", "StableDiffusion"),
+    ("sdxl", "SDXL"),
+    ("illustrious", "Illustrious"),
+    ("ponydiffusion", "Pony"),
+    ("pony diffusion", "Pony"),
+    ("flux", "FLUX"),
+    ("dall-e", "DALL-E"),
 ]
