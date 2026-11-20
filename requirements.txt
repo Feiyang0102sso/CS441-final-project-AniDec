@@ -19,3 +19,4 @@ tqdm
 
 # --- Data pipeline ---
 huggingface_hub
+pixivpy3

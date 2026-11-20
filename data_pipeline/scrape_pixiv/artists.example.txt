@@ -1,0 +1,13 @@
+# Pixiv artists to download from (used by scrape_pixiv_real.py).
+#
+# Setup: copy this file to artists.txt (same folder) and fill in your own list.
+# artists.txt is gitignored, so your list stays local.
+#
+# Format: one Pixiv user id per line, i.e. the number in https://www.pixiv.net/users/<id>.
+# Anything after "#" is a comment; blank lines are ignored.
+# Only list artists you trust to post human-drawn, all-ages work.
+# Tip: run pixiv_following.bat (or `scrape_pixiv_real.py following`) to print the artists
+# you follow in this exact format, then copy the lines you want.
+#
+# Example:
+# 12345678  # artist name
