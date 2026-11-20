@@ -34,3 +34,6 @@ _papers/
 
 # --- local reference copy of the old training scripts ---
 _legacy/
+
+# --- downloaded / generated datasets ---
+data/

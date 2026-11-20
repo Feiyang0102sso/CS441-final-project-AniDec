@@ -16,3 +16,6 @@ matplotlib
 seaborn
 tensorboard
 tqdm
+
+# --- Data pipeline ---
+huggingface_hub
