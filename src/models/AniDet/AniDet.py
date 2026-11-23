@@ -838,7 +838,14 @@ class AniDet(nn.Module):
         raw_source_logit = self.source_head(source_features)  # [B, 4]
         if source_label is not None:
             # CrossEntropyLoss applies Softmax internally; just pass long-typed labels
-            source_loss = F.cross_entropy(raw_source_logit, source_label.long())
+            # Labels < 0 (Pixiv AI works, generator unknown) are skipped via ignore_index=-100.
+            # A batch with no known label would give NaN (mean over zero samples), so use 0 then;
+            # "* 0.0" keeps the source head in the graph.
+            known_source = source_label >= 0
+            if known_source.any():
+                source_loss = F.cross_entropy(raw_source_logit, source_label.long(), ignore_index=-100)
+            else:
+                source_loss = raw_source_logit.sum() * 0.0
         else:
             source_loss = torch.tensor(0.0, device=image.device)
 

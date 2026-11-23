@@ -3,7 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 
-from .abstract_class import AbstractEvaluator
+from .abstract_class import AbstractEvaluator, drop_unknown_sources
 import torch.distributed as dist
 import os
 from sklearn.metrics import f1_score
@@ -375,6 +375,8 @@ class SourcePrecision(AbstractEvaluator):
         pred = kwargs.get('predict_source', predict_label)
         target = kwargs.get('source_label', label)
         if pred is not None and target is not None:
+            # Skip AI images of unknown generator (source label -100)
+            pred, target = drop_unknown_sources(pred, target)
             for p, t in zip(pred.view(-1), target.view(-1)):
                 self.conf_matrix[t.long(), p.long()] += 1
         return None  # return None: no per-iteration printing
@@ -406,6 +408,8 @@ class SourceRecall(AbstractEvaluator):
         pred = kwargs.get('predict_source', predict_label)
         target = kwargs.get('source_label', label)
         if pred is not None and target is not None:
+            # Skip AI images of unknown generator (source label -100)
+            pred, target = drop_unknown_sources(pred, target)
             for p, t in zip(pred.view(-1), target.view(-1)):
                 self.conf_matrix[t.long(), p.long()] += 1
         return None
@@ -437,6 +441,8 @@ class SourceF1(AbstractEvaluator):
         pred = kwargs.get('predict_source', predict_label)
         target = kwargs.get('source_label', label)
         if pred is not None and target is not None:
+            # Skip AI images of unknown generator (source label -100)
+            pred, target = drop_unknown_sources(pred, target)
             for p, t in zip(pred.view(-1), target.view(-1)):
                 self.conf_matrix[t.long(), p.long()] += 1
         return None

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import numpy as np
 import os
-from .abstract_class import AbstractEvaluator
+from .abstract_class import AbstractEvaluator, drop_unknown_sources
 
 class ImageConfusionMatrix(AbstractEvaluator):
     """
@@ -134,6 +134,8 @@ class SourceConfusionMatrix(AbstractEvaluator):
         target = kwargs.get('source_label', label)
         
         if pred is not None and target is not None:
+            # Skip AI images of unknown generator (source label -100)
+            pred, target = drop_unknown_sources(pred, target)
             for p, t in zip(pred.view(-1), target.view(-1)):
                 self.conf_matrix[t.long(), p.long()] += 1
 

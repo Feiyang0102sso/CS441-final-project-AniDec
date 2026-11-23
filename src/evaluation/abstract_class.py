@@ -29,6 +29,18 @@ class AbstractEvaluator(object): # on second thought nn.Module is unnecessary an
         raise NotImplementedError
 
 
+def drop_unknown_sources(pred, target):
+    """Keep only samples whose source label is known (>= 0).
+
+    AI images of unknown generator (e.g. Pixiv AI works) carry source label -100;
+    they count for detection but not for source attribution.
+    """
+    flat_pred = pred.view(-1)
+    flat_target = target.view(-1)
+    known = flat_target >= 0
+    return flat_pred[known], flat_target[known]
+
+
 
 
     

@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
-from .abstract_class import AbstractEvaluator
+from .abstract_class import AbstractEvaluator, drop_unknown_sources
 import torch.distributed as dist
 import os
 
@@ -200,6 +200,8 @@ class SourceAccuracy(AbstractEvaluator):
         target = kwargs.get('source_label', label)
 
         if pred is not None and target is not None:
+            # Skip AI images of unknown generator (source label -100)
+            pred, target = drop_unknown_sources(pred, target)
             self.correct += torch.sum((pred == target).float()).to(dtype=torch.float64)
             self.total += torch.tensor(len(target), dtype=torch.float64, device='cuda')
 

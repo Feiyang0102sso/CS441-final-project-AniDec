@@ -7,6 +7,20 @@ from .abstract_dataset import AbstractDataset
 from tqdm import tqdm
 import itertools
 import shutil
+from pathlib import Path
+
+# Source label of AI images whose generator is unknown (Pixiv AI works).
+# -100 is PyTorch's default ignore_index: the source loss and source metrics skip them,
+# while detection and localization still use them.
+UNKNOWN_SOURCE_LABEL = -100
+PIXIV_AI_DIR_NAME = "ai"  # data512/<split>-pixiv/ai/*.png (see data_pipeline/split_pixiv.py)
+PIXIV_DIR_SUFFIX = "pixiv"  # matches "pixiv", "train-pixiv", "val-pixiv", "test-pixiv"
+
+
+def is_unknown_source_ai(img_path):
+    """True for a Pixiv AI work, i.e. an image in <...pixiv>/ai/."""
+    image_dir = Path(img_path).parent
+    return image_dir.name == PIXIV_AI_DIR_NAME and image_dir.parent.name.endswith(PIXIV_DIR_SUFFIX)
 
 # For training: all images, real ones included
 class AnimeDataset(AbstractDataset):
@@ -110,7 +124,10 @@ class AnimeDataset(AbstractDataset):
         img_path = self.tp_path[index]
 
         # 1: FLUX, 2: SDXL, 3: SD, 0: Real
-        if 'FLUX' in img_path:
+        # -100: Pixiv AI work, generator unknown (checked first: its path has no generator name)
+        if is_unknown_source_ai(img_path):
+            source_label = UNKNOWN_SOURCE_LABEL
+        elif 'FLUX' in img_path:
             source_label = 1
             # print(f"AnimeDataset: {img_path} -> Label: {source_label}")
         elif any(kw in img_path for kw in ['SDXL', 'Pony', 'Illustrious']):
@@ -229,7 +246,10 @@ class AnimeDatasetNoReal(AbstractDataset):
         # print("AnimeDatasetNoReal: " + img_path)
 
         # 1: FLUX, 2: SDXL, 3: SD, 0: Real
-        if 'FLUX' in img_path:
+        # -100: Pixiv AI work, generator unknown (checked first: its path has no generator name)
+        if is_unknown_source_ai(img_path):
+            source_label = UNKNOWN_SOURCE_LABEL
+        elif 'FLUX' in img_path:
             source_label = 1
             # print(f"AnimeDatasetNoReal: {img_path} -> Label: {source_label}")
         elif any(kw in img_path for kw in ['SDXL', 'Pony', 'Illustrious']):

@@ -38,9 +38,13 @@ _legacy/
 # --- downloaded / generated datasets ---
 data/
 DATA2/
+data512/
 
 # --- secrets ---
 data_pipeline/scrape_pixiv/refresh_token.txt
 
 # --- local-only config (each user keeps their own) ---
 data_pipeline/scrape_pixiv/artists.txt
+
+# --- local-only launcher ---
+data_pipeline/resize.bat
