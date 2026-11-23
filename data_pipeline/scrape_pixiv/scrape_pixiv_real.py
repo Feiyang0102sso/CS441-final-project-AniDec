@@ -48,7 +48,7 @@ ARTIST_TEMPLATE_FILE = SCRIPT_DIR / "artists.example.txt"  # committed empty tem
 OUTPUT_DIR = PIXIV_DATA_DIR / "real"
 METADATA_FILE = PIXIV_DATA_DIR / "real_metadata.jsonl"
 
-MAX_WORKS_PER_ARTIST = 10  # keep the test set from being dominated by a few artists
+MAX_WORKS_PER_ARTIST = 15  # keep the test set from being dominated by a few artists
 FOLLOW_RESTRICTS = ["public", "private"]  # public and private follows are listed separately
 
 
