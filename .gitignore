@@ -37,6 +37,7 @@ _legacy/
 
 # --- downloaded / generated datasets ---
 data/
+DATA2/
 
 # --- secrets ---
 data_pipeline/scrape_pixiv/refresh_token.txt
