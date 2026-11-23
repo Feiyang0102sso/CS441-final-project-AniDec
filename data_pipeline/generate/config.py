@@ -5,7 +5,7 @@ Pipeline overview (one model loaded per step, every step resumable):
     step1_caption   InternVL3 -> caption + object words          -> caption.jsonl
     step2_segment   Grounding DINO + SAM2 -> one mask per image  -> segment.jsonl
     step3_generate  SD / SDXL / FLUX: 1 text-to-image + 1 inpainting per image -> generate_<MODEL>.jsonl
-    step4_score     ImageReward score of every generated image   -> score.jsonl
+    step4_score     PickScore of every generated image           -> score.jsonl
     step5_build     AnimeDataset-ready JSON                       -> dataset.json
 """
 from pathlib import Path
@@ -20,6 +20,7 @@ REAL_SOURCE_DIR = PROJECT_ROOT / "data" / "pixiv" / "real"  # human-drawn inputs
 GEN_ROOT = PROJECT_ROOT / "data" / "generated"
 REAL_DIR = GEN_ROOT / "real"  # resized real images (also the inputs of generation)
 MASK_DIR = GEN_ROOT / "mask"
+IMAGE_INFO_DIR = GEN_ROOT / "image_info"  # per-image [caption, [objects]] text files (AnimeDL-2M format)
 MANIFEST_DIR = GEN_ROOT / "manifests"
 DATASET_JSON = GEN_ROOT / "dataset.json"
 
@@ -79,6 +80,9 @@ GENERATORS = {
         "guidance": [5.0, 6.0, 7.0, 8.0],
         "schedulers": ["euler_a", "dpmpp_2m", "ddim"],
     },
+    # WARNING: FLUX is demanding on the system, use with care: gated models (license + HF_TOKEN),
+    # ~63 GB of weights for both, and a 20 GB GPU slice needs CPU offload with 35+ GB free RAM.
+    # See step3_generate.load_flux_pipeline before running `--model FLUX`.
     "FLUX": {
         "t2i_model_id": "black-forest-labs/FLUX.1-dev",  # gated: accept the license on Hugging Face
         "inpaint_model_id": "black-forest-labs/FLUX.1-Fill-dev",  # gated as well
@@ -94,6 +98,17 @@ INPAINT_STRENGTH = 0.99  # SD / SDXL inpainting; FluxFill takes no strength
 TASKS = ["t2i", "inpaint"]
 
 # ================== step4: score ==================
-SCORER_MODEL_ID = "ImageReward-v1.0"
-# None = keep everything (first run: look at the score histogram, then pick a threshold)
-SCORE_THRESHOLD = None
+# PickScore (CLIP-H fine-tuned on human preferences); loads with plain transformers.
+# ImageReward was tried first but needs transformers <= 4.4x, whose tokenizers cannot be
+# built on ICRN's Python 3.13 (tested 2026-11).
+SCORER_MODEL_ID = "yuvalkirstain/PickScore_v1"
+SCORER_PROCESSOR_ID = "laion/CLIP-ViT-H-14-laion2B-s32B-b79K"
+# PickScore = 100 * cosine(image, prompt); only differences under the SAME prompt are meaningful.
+# A gap of 1 / 2 / 3 points means ~73% / 88% / 95% chance people prefer the higher one.
+# Filtering only removes clearly broken images; do not keep just the best (the test set would
+# then hold only very realistic fakes). Both values are first guesses: after a batch run, look
+# at the images near the cut-off and adjust. None disables a rule.
+T2I_MIN_SCORE = 19.0  # drop text-to-image results scoring below this (badly drawn / off-prompt)
+# An inpainted image is mostly the original drawing, so its absolute score says little about the
+# repainted region. Instead it is compared with the real image scored on the same prompt:
+INPAINT_MAX_DROP = 1.0  # drop inpainting results scoring more than this below their real image

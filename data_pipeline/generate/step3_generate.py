@@ -24,7 +24,38 @@ from manifest import append_record, load_image, read_manifest, read_manifest_by_
 TASK_FOLDERS = {"t2i": "text2image", "inpaint": "inpainting"}  # names used by AnimeDataset's docstring
 
 
+FLUX_MAX_SEQUENCE_LENGTH = 512  # T5 prompt length for FLUX.1-dev / Fill-dev
+
+
 # ================== Pipelines ==================
+def load_flux_pipeline(task):
+    """Load FLUX.1-dev (t2i) or FLUX.1-Fill-dev (inpaint) in bf16 with CPU offload.
+
+    WARNING: demanding on the system, use with care.
+        - Gated models: accept the license on each Hugging Face model page and set HF_TOKEN first.
+        - ~32 GB of weights per model (~63 GB for both) on disk / in the HF cache.
+        - The transformer alone (~22 GB in bf16) does not fit a 20 GB GPU slice, so components are
+          offloaded to CPU RAM: needs roughly 35+ GB of free RAM (ICRN A100 slice: up to 72 GB,
+          only 16 GB guaranteed, so the process can be killed) and runs much slower than SD / SDXL.
+        - A 40 GB+ GPU (e.g. a requested ICRN A100 40GB slice) is strongly recommended.
+    """
+    import diffusers
+
+    from gpu import get_bf16_dtype
+
+    pipeline_classes = {
+        "t2i": diffusers.FluxPipeline,
+        "inpaint": diffusers.FluxFillPipeline,
+    }
+    model_id = GENERATORS["FLUX"][f"{task}_model_id"]
+    print(f"Loading FLUX {task}: {model_id} (bf16 + CPU offload, slow and memory hungry) ...")
+    pipeline = pipeline_classes[task].from_pretrained(model_id, dtype=get_bf16_dtype())
+    # Moves each component to the GPU only while it runs, instead of keeping all of it there
+    pipeline.enable_model_cpu_offload()
+    pipeline.set_progress_bar_config(disable=True)
+    return pipeline
+
+
 def load_pipeline(model_name, task):
     """Load the diffusers pipeline of one generator and task onto the GPU (fp16 weights)."""
     import diffusers
@@ -32,7 +63,8 @@ def load_pipeline(model_name, task):
     from gpu import get_device, get_half_dtype
 
     if model_name == "FLUX":
-        raise NotImplementedError("FLUX is not wired up yet (needs a larger GPU slice); run SD / SDXL first.")
+        # NOTE: FLUX is demanding on the system (gated, ~63 GB of weights, 35+ GB RAM); see load_flux_pipeline
+        return load_flux_pipeline(task)
 
     pipeline_classes = {
         ("SD", "t2i"): diffusers.StableDiffusionPipeline,
@@ -74,16 +106,20 @@ def run_text_to_image(pipeline, model_name, prompt, params, size):
     from gpu import make_generator
 
     width, height = size
-    result = pipeline(
-        prompt=prompt,
-        negative_prompt=NEGATIVE_PROMPT,
-        num_inference_steps=params["steps"],
-        guidance_scale=params["guidance"],
-        width=width,
-        height=height,
-        generator=make_generator(params["seed"]),
-    )
-    return result.images[0]
+    call_kwargs = {
+        "prompt": prompt,
+        "num_inference_steps": params["steps"],
+        "guidance_scale": params["guidance"],
+        "width": width,
+        "height": height,
+        "generator": make_generator(params["seed"]),
+    }
+    if model_name == "FLUX":
+        # FLUX uses distilled guidance: no negative prompt (it would need true CFG, doubling the cost)
+        call_kwargs["max_sequence_length"] = FLUX_MAX_SEQUENCE_LENGTH
+    else:
+        call_kwargs["negative_prompt"] = NEGATIVE_PROMPT
+    return pipeline(**call_kwargs).images[0]
 
 
 def run_inpainting(pipeline, model_name, prompt, image, mask, params):
@@ -91,19 +127,23 @@ def run_inpainting(pipeline, model_name, prompt, image, mask, params):
     from gpu import make_generator
 
     width, height = image.size
-    result = pipeline(
-        prompt=prompt,
-        negative_prompt=NEGATIVE_PROMPT,
-        image=image,
-        mask_image=mask,
-        width=width,
-        height=height,
-        strength=INPAINT_STRENGTH,
-        num_inference_steps=params["steps"],
-        guidance_scale=params["guidance"],
-        generator=make_generator(params["seed"]),
-    )
-    return result.images[0]
+    call_kwargs = {
+        "prompt": prompt,
+        "image": image,
+        "mask_image": mask,
+        "width": width,
+        "height": height,
+        "num_inference_steps": params["steps"],
+        "guidance_scale": params["guidance"],
+        "generator": make_generator(params["seed"]),
+    }
+    if model_name == "FLUX":
+        # FluxFill always repaints the masked area fully: no strength, no negative prompt
+        call_kwargs["max_sequence_length"] = FLUX_MAX_SEQUENCE_LENGTH
+    else:
+        call_kwargs["negative_prompt"] = NEGATIVE_PROMPT
+        call_kwargs["strength"] = INPAINT_STRENGTH
+    return pipeline(**call_kwargs).images[0]
 
 
 # ================== Settings ==================
