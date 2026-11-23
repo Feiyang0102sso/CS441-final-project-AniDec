@@ -1,4 +1,5 @@
 
+import logging
 import math
 import sys
 from typing import Iterable, List
@@ -9,6 +10,32 @@ import src.engine.misc as misc
 
 from src.evaluation import AbstractEvaluator
 from src.datasets import denormalize
+
+logger = logging.getLogger(__name__)
+
+
+def get_evaluator_inputs(evaluator, data_dict, label_prob):
+    """Pick what one evaluator sees for a batch (same rules as trainer.update_evaluators).
+
+    Returns:
+        tuple[dict | None, int]: keyword arguments for batch_update (None = skip this batch)
+            and the number of images they cover.
+    """
+    batch_size = data_dict['image'].shape[0]
+    if "pixel" in evaluator.name.lower():
+        # AI images only: a real image's pixel F1 / IoU is always 0
+        ai_index = data_dict['label'].view(-1) == 1
+        ai_count = int(ai_index.sum().item())
+        if ai_count == 0:
+            return None, 0
+        inputs = {"predict": data_dict['pred_mask'][ai_index], "mask": data_dict['mask'][ai_index]}
+        if 'shape_mask' in data_dict:
+            inputs["shape_mask"] = data_dict['shape_mask'][ai_index]
+        return inputs, ai_count
+    # Image metrics get the probability (AUC needs scores); source metrics read predict_source
+    inputs = dict(data_dict)
+    inputs["predict_label"] = label_prob
+    return inputs, batch_size
 
 
 def test_one_loader(model: torch.nn.Module,
@@ -57,7 +84,8 @@ def test_one_loader(model: torch.nn.Module,
 
         # results
         mask_pred = output_dict['pred_mask']
-        label_pred = output_dict['pred_label']
+        # Probability instead of output_dict['pred_label'] (0/1), so ImageAUC is meaningful
+        label_prob = output_dict['pred_label_prob']
 
         # ---> [NEW] get source-attribution predictions
         source_pred = output_dict.get('pred_source', None)
@@ -66,24 +94,25 @@ def test_one_loader(model: torch.nn.Module,
         # batch update in a evaluator
         BATCHSIZE, _, _, _ = mask_pred.shape
         if BATCHSIZE != args.test_batch_size:
-            print("=" * 20)
-            print(f"A batch that is not fully loaded was detected at the end of the dataset. The actual batch size for this batch is {BATCHSIZE}: The default batch size is {args.test_batch_size}" )
-            print("=" * 20)
-        
+            logger.debug(f"A batch that is not fully loaded was detected at the end of the dataset. The actual batch size for this batch is {BATCHSIZE}: The default batch size is {args.test_batch_size}" )
+
+        # Model outputs travel with the batch, so get_evaluator_inputs can slice them together
+        batch_dict = dict(data_dict)
+        batch_dict['pred_mask'] = mask_pred
+        batch_dict['predict_source'] = source_pred
+        batch_dict['args'] = args
+
         for evaluator in evaluator_list:
-            results = evaluator.batch_update(
-                predict=mask_pred, 
-                predict_label=label_pred,
-                predict_source=source_pred,
-                args=args,
-                **data_dict
-            )
+            evaluator_inputs, sample_count = get_evaluator_inputs(evaluator, batch_dict, label_prob)
+            if evaluator_inputs is None:
+                continue
+            results = evaluator.batch_update(**evaluator_inputs)
 
 
             if results == None: # Image-level results, do nothing
                 continue
             else:               # pixel-level results, update to logger
-                assert BATCHSIZE == len(results) , f"Length of output results in evaluator {evaluator.name} does not match with the bachsize."
+                assert sample_count == len(results) , f"Length of output results in evaluator {evaluator.name} does not match with the bachsize."
                 #print(BATCHSIZE, results.shape)
                 #print(results)
                 results = torch.sum(results)
@@ -91,21 +120,21 @@ def test_one_loader(model: torch.nn.Module,
                 #print(data_dict['name'])
 
                 assert evaluator.name != "_n", f"name in evaluator {evaluator.name} can't set to '_n' to avoid conflicts in metric logger."
-                
+
                 world_size = misc.get_world_size()
                 if if_remain != True:   # remain_dataset on the taile
                     kwargs_evaluator = {evaluator.name : results}
                     metric_logger.update(
                         **kwargs_evaluator,
-                        _n= BATCHSIZE 
+                        _n= sample_count
                     )
                 else:                   # Common batch update
-                    print("Actual Batchsize/ world_size", {"_n":BATCHSIZE / world_size})
+                    logger.debug(f"Actual Batchsize/ world_size {sample_count / world_size}")
                     kwargs_evaluator = {evaluator.name : results / world_size}
-                    print(kwargs_evaluator)
+                    logger.debug(str(kwargs_evaluator))
                     metric_logger.update(
                         **kwargs_evaluator,
-                        _n= BATCHSIZE / world_size
+                        _n= sample_count / world_size
                     )
 
         # print(evaluator.name, metric_logger.meters[evaluator.name].count)
@@ -128,9 +157,13 @@ def test_one_epoch(model: torch.nn.Module,
     with torch.no_grad():
         model.zero_grad()
         if args.no_model_eval == True:
-            print("model.eval() IS NOT APPLIED")
+            logger.info("model.eval() IS NOT APPLIED")
         else:
             model.eval()
+        # The evaluators are shared with training; without a reset, accumulating ones
+        # (e.g. ImageAUC) would mix this epoch's training predictions into the test score
+        for evaluator in evaluator_list:
+            evaluator.recovery()
         metric_logger = misc.MetricLogger(delimiter="  ")
         # F1 evaluation for an Epoch during training
         print_freq = 20
@@ -170,13 +203,13 @@ def test_one_epoch(model: torch.nn.Module,
             # print(num_tasks)
             if dataset_len % effective_batchsize != 0:
                 tail_dataset_band = "****An extra tail dataset should exist for accracy metrics!****"
-                print("*" * len(tail_dataset_band))
-                print(tail_dataset_band)
-                print("*" * len(tail_dataset_band))
+                logger.debug("*" * len(tail_dataset_band))
+                logger.debug(tail_dataset_band)
+                logger.debug("*" * len(tail_dataset_band))
                 #the tail_dataset exists
                     # only compute on device:0
                 length_tail = dataset_len % effective_batchsize
-                print(f"**** Length of tail: {length_tail} ****")
+                logger.debug(f"**** Length of tail: {length_tail} ****")
                 start_idx = dataset_len - length_tail
                 indices = list(range(dataset_len))
                 remaining_indices = indices[start_idx:]
@@ -209,7 +242,7 @@ def test_one_epoch(model: torch.nn.Module,
                     _n=1
                 )
         metric_logger.synchronize_between_processes()    
-        print("---syncronized---")
+        logger.debug("---syncronized---")
         
         # Collect metrics for table printing
         metrics_to_print = {}
@@ -229,5 +262,5 @@ def test_one_epoch(model: torch.nn.Module,
             log_writer.add_images(f'{name}/test/mask', data_dict['mask'], epoch)
             # log_writer.add_images('test/edge_mask', edge_mask, epoch)
             
-        print("Averaged stats:", metric_logger)
+        logger.debug(f"Averaged stats: {metric_logger}")
         return {k: meter.global_avg for k, meter in metric_logger.meters.items()}

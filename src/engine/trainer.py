@@ -1,3 +1,4 @@
+import logging
 import math
 import sys
 from typing import Iterable
@@ -10,6 +11,56 @@ from src.engine.cos_lr_scheduler import adjust_learning_rate  # TODO
 from src.datasets import denormalize
 from contextlib import nullcontext
 
+logger = logging.getLogger(__name__)
+
+CONSOLE_METERS = ["combined_loss", "lr"]  # shown in the short console progress line
+
+
+def update_evaluators(evaluator_list, data_dict, output_dict, metric_logger=None):
+    """Feed one batch to every evaluator.
+
+    - pixel-level: AI images only (label 1); a real image has no tampered pixel, so its pixel
+      F1 / IoU is always 0 and would only drag the average down.
+    - image-level: the probability, not the 0/1 prediction, so AUC can rank the scores;
+      the other image metrics threshold at 0.5 themselves.
+    - source-level: as before; unknown-generator images (-100) are skipped inside the evaluators.
+
+    Per-image results (pixel metrics) are added to metric_logger as (sum, image count):
+    SmoothedValue.update adds `value` to the total and `n` to the count, so global_avg is the
+    per-image mean.
+    """
+    ai_index = data_dict['label'].view(-1) == 1
+    ai_count = int(ai_index.sum().item())
+
+    for evaluator in evaluator_list:
+        res = None
+        sample_count = 1
+        if "pixel" in evaluator.name.lower():
+            if 'mask' in data_dict and 'pred_mask' in output_dict and ai_count > 0:
+                shape_mask = None
+                if 'shape_mask' in data_dict:
+                    shape_mask = data_dict['shape_mask'][ai_index]
+                res = evaluator.batch_update(predict=output_dict['pred_mask'][ai_index],
+                                             mask=data_dict['mask'][ai_index],
+                                             shape_mask=shape_mask)
+                sample_count = ai_count
+        elif "image" in evaluator.name.lower():
+            if 'label' in data_dict and 'pred_label_prob' in output_dict:
+                res = evaluator.batch_update(predict_label=output_dict['pred_label_prob'],
+                                             label=data_dict['label'])
+        #[NEW] handle source-attribution metrics
+        elif "source" in evaluator.name.lower():
+            if 'source_label' in data_dict and 'pred_source' in output_dict:
+                res = evaluator.batch_update(predict_label=output_dict['pred_source'],
+                                             label=data_dict['source_label'])
+
+        if res is not None and metric_logger is not None:
+            if isinstance(res, torch.Tensor):
+                val = res.float().sum().item()
+            else:
+                val = res
+            metric_logger.update(_n=sample_count, **{evaluator.name: val})
+
 
 def train_one_epoch(model: torch.nn.Module,
                     data_loader: Iterable,
@@ -20,7 +71,14 @@ def train_one_epoch(model: torch.nn.Module,
                     log_writer=None,
                     log_per_epoch_count=20,
                     args=None,
-                    evaluator_list=None):  # <--- [NEW] 1. accept the evaluator_list argument
+                    evaluator_list=None,  # <--- [NEW] 1. accept the evaluator_list argument
+                    step_recorder=None):
+    """Train one epoch.
+
+    Args:
+        step_recorder (callable | None): called every args.log_freq steps with a dict
+            (epoch, step, lr, every loss, grad norm); script/train.py writes it to steps.csv.
+    """
 
     model.train(True)
 
@@ -34,7 +92,8 @@ def train_one_epoch(model: torch.nn.Module,
     metric_logger = misc.MetricLogger(delimiter="  ")
     metric_logger.add_meter('lr', misc.SmoothedValue(window_size=1, fmt='{value:.6f}'))
     header = 'Epoch: [{}]'.format(epoch)
-    print_freq = 20
+    print_freq = args.log_freq  # full line to the log file every N steps
+    last_grad_norm = None
 
     # <--- [NEW] 2. clear evaluator caches before each epoch
     if evaluator_list is not None:
@@ -48,12 +107,14 @@ def train_one_epoch(model: torch.nn.Module,
     optimizer.zero_grad()
 
     if log_writer is not None:
-        print('log_dir: {}'.format(log_writer.log_dir))
+        logger.debug('log_dir: {}'.format(log_writer.log_dir))
 
     total_step = len(data_loader)
     log_period = total_step / log_per_epoch_count
     # Start training
-    for data_iter_step, data_dict in enumerate(metric_logger.log_every(data_loader, print_freq, header)):
+    progress = metric_logger.log_every(data_loader, print_freq, header,
+                                       console_freq=args.console_freq, console_meters=CONSOLE_METERS)
+    for data_iter_step, data_dict in enumerate(progress):
 
         # move to device
         for key in data_dict.keys():
@@ -79,31 +140,7 @@ def train_one_epoch(model: torch.nn.Module,
             # <--- [NEW] 3. feed this batch's predictions to the evaluators (no_grad is required to avoid gradient explosion)
             if evaluator_list is not None:
                 with torch.no_grad():
-                    for evaluator in evaluator_list:
-                        res = None
-                        if "pixel" in evaluator.name.lower():
-                            if 'mask' in data_dict and 'pred_mask' in output_dict:
-                                res = evaluator.batch_update(predict=output_dict['pred_mask'], mask=data_dict['mask'])
-                        elif "image" in evaluator.name.lower():
-                            if 'label' in data_dict and 'pred_label' in output_dict:
-                                res = evaluator.batch_update(predict_label=output_dict['pred_label'],
-                                                       label=data_dict['label'])
-
-                        #[NEW] handle source-attribution metrics
-                        elif "source" in evaluator.name.lower():
-                            if 'source_label' in data_dict and 'pred_source' in output_dict:
-                                res = evaluator.batch_update(predict_label=output_dict['pred_source'],
-                                                        label=data_dict['source_label'])
-                        
-                        if res is not None:
-                             if isinstance(res, torch.Tensor):
-                                 if res.numel() > 1:
-                                     val = res.mean().item()
-                                 else:
-                                     val = res.item()
-                             else:
-                                 val = res
-                             metric_logger.update(**{evaluator.name: val})
+                    update_evaluators(evaluator_list, data_dict, output_dict, metric_logger)
 
             visual_loss = output_dict['visual_loss']
             visual_loss_item = {}
@@ -113,8 +150,11 @@ def train_one_epoch(model: torch.nn.Module,
             visual_image = output_dict['visual_image']
 
             predict_loss = loss / accum_iter
-        loss_scaler(predict_loss, optimizer, parameters=model.parameters(),
-                    update_grad=(data_iter_step + 1) % accum_iter == 0)
+        grad_norm = loss_scaler(predict_loss, optimizer, parameters=model.parameters(),
+                                update_grad=(data_iter_step + 1) % accum_iter == 0)
+        # The norm only exists on optimizer steps; keep the latest one for the step log
+        if grad_norm is not None:
+            last_grad_norm = float(grad_norm)
 
         if (data_iter_step + 1) % accum_iter == 0:
             optimizer.zero_grad()
@@ -132,6 +172,18 @@ def train_one_epoch(model: torch.nn.Module,
         visual_loss_reduced = {}
         for k, v in visual_loss_item.items():
             visual_loss_reduced[k] = misc.all_reduce_mean(v)
+
+        # Raw (unsmoothed) values of this step, for steps.csv and the loss curves
+        if step_recorder is not None and (data_iter_step % print_freq == 0 or data_iter_step == total_step - 1):
+            step_row = {
+                "epoch": epoch,
+                "step": data_iter_step,
+                "epoch_float": round(epoch + data_iter_step / total_step, 5),
+                "lr": lr,
+                "grad_norm": last_grad_norm,
+            }
+            step_row.update(visual_loss_reduced)
+            step_recorder(step_row)
 
         if log_writer is not None and (data_iter_step + 1) % max(int(log_period), 1) == 0:
             """ We use epoch_1000x as the x-axis in tensorboard.
@@ -160,7 +212,7 @@ def train_one_epoch(model: torch.nn.Module,
 
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()
-    print("Averaged stats:", metric_logger)
+    logger.debug(f"Averaged stats: {metric_logger}")
 
     # collect basic stats
     res_dict = {k: meter.global_avg for k, meter in metric_logger.meters.items()}

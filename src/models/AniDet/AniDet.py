@@ -17,12 +17,18 @@ import math
 from functools import partial
 
 class ConvNeXt(timm.models.convnext.ConvNeXt):
-    def __init__(self,conv_pretrain=False):
+    def __init__(self, conv_pretrain_path=None):
+        """ConvNeXt-tiny local texture branch.
+
+        Args:
+            conv_pretrain_path (str | None): local ImageNet convnext_tiny state dict
+                (made by script/download_pretrained.py); None = random init.
+                A local file instead of a timm download, so offline GPU nodes work too.
+        """
         super(ConvNeXt, self).__init__(depths=(3, 3, 9, 3), dims=(96, 192, 384, 768))
-        if conv_pretrain:
-            print("Load Convnext pretrain.")
-            model = timm.create_model('convnext_tiny', pretrained=True)
-            self.load_state_dict(model.state_dict())
+        if conv_pretrain_path is not None:
+            print(f"Load ConvNeXt pretrain from {conv_pretrain_path}")
+            self.load_state_dict(torch.load(conv_pretrain_path, map_location="cpu"))
         original_first_layer = self.stem[0]
         new_first_layer = nn.Conv2d(6, original_first_layer.out_channels,
                                         kernel_size=original_first_layer.kernel_size, stride=original_first_layer.stride,
@@ -708,9 +714,9 @@ class PredictHead(nn.Module):
 
 
 class AniDet(nn.Module):
-    def __init__(self, seg_pretrain_path, conv_pretrain=False, freeze_segmodel=False, image_size=512):
+    def __init__(self, seg_pretrain_path, conv_pretrain_path=None, freeze_segmodel=False, image_size=512):
         super(AniDet, self).__init__()
-        self.convnext = ConvNeXt(conv_pretrain)
+        self.convnext = ConvNeXt(conv_pretrain_path)
         self.segformer = MixVisionTransformer(seg_pretrain_path)
         self.dct = DctFrequencyExtractor()
         # self.high_dwt = DwtFrequencyExtractor()

@@ -48,3 +48,5 @@ data_pipeline/scrape_pixiv/artists.txt
 
 # --- local-only launcher ---
 data_pipeline/resize.bat
+
+ckpts/

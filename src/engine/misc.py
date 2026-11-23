@@ -4,6 +4,7 @@
 # --------------------------------------------------------
 import builtins
 import datetime
+import logging
 import os
 import time
 from collections import defaultdict, deque
@@ -25,6 +26,10 @@ if major_version >= 2:
     from torch import inf
 else:
     from torch._six import inf
+
+# DEBUG records go to the log file only, INFO records also to the console
+# (handlers are set up by script/train.py)
+logger = logging.getLogger(__name__)
 
 class SmoothedValue(object):
     """Track a series of values and provide access to smoothed values over a
@@ -129,7 +134,13 @@ class MetricLogger(object):
     def add_meter(self, name, meter):
         self.meters[name] = meter
 
-    def log_every(self, iterable, print_freq, header=None):
+    def log_every(self, iterable, print_freq, header=None, console_freq=None, console_meters=None):
+        """Yield from iterable while logging progress.
+
+        Every print_freq steps a full line (all meters, timing, memory) goes to the log file (DEBUG).
+        Every console_freq steps a short line with console_meters goes to the console too (INFO);
+        console_freq None = no console lines.
+        """
         i = 0
         if not header:
             header = ''
@@ -154,26 +165,39 @@ class MetricLogger(object):
             data_time.update(time.time() - end)
             yield obj
             iter_time.update(time.time() - end)
-            if i % print_freq == 0 or i == len(iterable) - 1:
-                eta_seconds = iter_time.global_avg * (len(iterable) - i)
-                eta_string = str(datetime.timedelta(seconds=int(eta_seconds)))
+            is_last = i == len(iterable) - 1
+            eta_seconds = iter_time.global_avg * (len(iterable) - i)
+            eta_string = str(datetime.timedelta(seconds=int(eta_seconds)))
+            if i % print_freq == 0 or is_last:
                 if torch.cuda.is_available():
-                    print(log_msg.format(
+                    logger.debug(log_msg.format(
                         i, len(iterable), eta=eta_string,
                         meters=str(self),
                         time=str(iter_time), data=str(data_time),
                         memory=torch.cuda.max_memory_allocated() / MB))
                 else:
-                    print(log_msg.format(
+                    logger.debug(log_msg.format(
                         i, len(iterable), eta=eta_string,
                         meters=str(self),
                         time=str(iter_time), data=str(data_time)))
+            if console_freq is not None and (i % console_freq == 0 or is_last):
+                logger.info(self.format_brief(header, i, len(iterable), eta_string, console_meters))
             i += 1
             end = time.time()
         total_time = time.time() - start_time
         total_time_str = str(datetime.timedelta(seconds=int(total_time)))
-        print('{} Total time: {} ({:.4f} s / it)'.format(
+        logger.debug('{} Total time: {} ({:.4f} s / it)'.format(
             header, total_time_str, total_time / len(iterable)))
+
+    def format_brief(self, header, step, total, eta_string, meter_names):
+        """Short progress line, e.g. 'Epoch: [3] [1200/4800] combined_loss 0.412 lr 2.1e-05 eta 0:31:05'."""
+        parts = [header, f"[{step}/{total}]"]
+        if meter_names is not None:
+            for name in meter_names:
+                if name in self.meters:
+                    parts.append(f"{name} {self.meters[name].avg:.4g}")
+        parts.append(f"eta {eta_string}")
+        return " ".join(parts)
 
 
 def setup_for_distributed(is_master):
@@ -370,7 +394,9 @@ def seed_torch(seed):
     torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
-    torch.backends.cudnn.enabled = False
+    # cuDNN stays on: deterministic=True + benchmark=False already make results reproducible,
+    # while enabled=False forces slow non-cuDNN kernels (several times slower convolutions)
+    torch.backends.cudnn.enabled = True
 
 
 
@@ -403,14 +429,16 @@ def print_metrics_table(metrics_dict, title="Metrics"):
     Print metrics in a nice table format.
     Requires 'tabulate' package, otherwise falls back to simple printing.
     """
+    # Full tables go to the log file only (DEBUG); the console gets a one-line epoch summary instead
     try:
         from tabulate import tabulate
         # Convert dictionary to list of lists for tabulate
         table_data = [[k, f"{v:.4f}" if isinstance(v, float) else v] for k, v in metrics_dict.items()]
-        print("\n" + tabulate(table_data, headers=["Metric", "Value"], tablefmt="grid", showindex=False))
+        logger.debug(f"{title}\n" + tabulate(table_data, headers=["Metric", "Value"], tablefmt="grid", showindex=False))
     except ImportError:
-        print(f"\n===== {title} =====")
+        lines = [f"===== {title} ====="]
         for k, v in metrics_dict.items():
             val_str = f"{v:.4f}" if isinstance(v, float) else v
-            print(f"{k}: {val_str}")
-        print("=" * (len(title) + 12))
+            lines.append(f"{k}: {val_str}")
+        lines.append("=" * (len(title) + 12))
+        logger.debug("\n".join(lines))
