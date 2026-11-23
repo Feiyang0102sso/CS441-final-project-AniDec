@@ -1,0 +1,9 @@
+# Extra packages for the generation pipeline on the GPU machine.
+# torch itself comes with the ICRN "PyTorch" image.
+# Versions verified on ICRN (A100 slice, Python 3.13, torch 2.11): transformers 5.24, diffusers 0.43
+transformers>=4.56  # InternVL3 "-hf" and Sam2Model need a recent release
+diffusers>=0.43  # pipelines are loaded with `dtype=` (torch_dtype is deprecated)
+accelerate
+opencv-python-headless
+pillow
+numpy
