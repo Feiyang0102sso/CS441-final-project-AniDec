@@ -19,8 +19,9 @@ CONSOLE_METERS = ["combined_loss", "lr"]  # shown in the short console progress 
 def update_evaluators(evaluator_list, data_dict, output_dict, metric_logger=None):
     """Feed one batch to every evaluator.
 
-    - pixel-level: AI images only (label 1); a real image has no tampered pixel, so its pixel
-      F1 / IoU is always 0 and would only drag the average down.
+    - pixel-level: inpainting images only (masks with both tampered and authentic pixels).
+      A real image has no tampered pixel (pixel F1 always 0) and a text-to-image one is all
+      tampered (trivial), so both would distort the localization score.
     - image-level: the probability, not the 0/1 prediction, so AUC can rank the scores;
       the other image metrics threshold at 0.5 themselves.
     - source-level: as before; unknown-generator images (-100) are skipped inside the evaluators.
@@ -29,21 +30,21 @@ def update_evaluators(evaluator_list, data_dict, output_dict, metric_logger=None
     SmoothedValue.update adds `value` to the total and `n` to the count, so global_avg is the
     per-image mean.
     """
-    ai_index = data_dict['label'].view(-1) == 1
-    ai_count = int(ai_index.sum().item())
+    inpaint_index = misc.partial_mask_index(data_dict['mask'])
+    inpaint_count = int(inpaint_index.sum().item())
 
     for evaluator in evaluator_list:
         res = None
         sample_count = 1
         if "pixel" in evaluator.name.lower():
-            if 'mask' in data_dict and 'pred_mask' in output_dict and ai_count > 0:
+            if 'mask' in data_dict and 'pred_mask' in output_dict and inpaint_count > 0:
                 shape_mask = None
                 if 'shape_mask' in data_dict:
-                    shape_mask = data_dict['shape_mask'][ai_index]
-                res = evaluator.batch_update(predict=output_dict['pred_mask'][ai_index],
-                                             mask=data_dict['mask'][ai_index],
+                    shape_mask = data_dict['shape_mask'][inpaint_index]
+                res = evaluator.batch_update(predict=output_dict['pred_mask'][inpaint_index],
+                                             mask=data_dict['mask'][inpaint_index],
                                              shape_mask=shape_mask)
-                sample_count = ai_count
+                sample_count = inpaint_count
         elif "image" in evaluator.name.lower():
             if 'label' in data_dict and 'pred_label_prob' in output_dict:
                 res = evaluator.batch_update(predict_label=output_dict['pred_label_prob'],

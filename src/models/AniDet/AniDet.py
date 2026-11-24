@@ -13,6 +13,7 @@ sys.path.append('.')
 from timm.models.layers import DropPath, to_2tuple, trunc_normal_
 from .dct_extractor import DctFrequencyExtractor
 from .shearlet_extractor import ShearletFrequencyExtractor
+from .mask_loss import mask_loss
 import math
 from functools import partial
 
@@ -714,8 +715,17 @@ class PredictHead(nn.Module):
 
 
 class AniDet(nn.Module):
-    def __init__(self, seg_pretrain_path, conv_pretrain_path=None, freeze_segmodel=False, image_size=512):
+    def __init__(self, seg_pretrain_path, conv_pretrain_path=None, freeze_segmodel=False, image_size=512,
+                 mask_loss_type="bce", dice_weight=1.0, edge_weight=4.0):
+        """
+        Args:
+            mask_loss_type (str): "bce" (original: plain BCE) or "bce_dice_edge"
+                (edge-weighted BCE + Dice, see mask_loss.py; uses edge_mask if the data has it).
+        """
         super(AniDet, self).__init__()
+        self.mask_loss_type = mask_loss_type
+        self.dice_weight = dice_weight
+        self.edge_weight = edge_weight
         self.convnext = ConvNeXt(conv_pretrain_path)
         self.segformer = MixVisionTransformer(seg_pretrain_path)
         self.dct = DctFrequencyExtractor()
@@ -822,7 +832,11 @@ class AniDet(nn.Module):
 
         pred_mask = self.predict_head(multiscale_feat)
         pred_mask = self.resize(pred_mask)
-        loss = self.loss_fn(pred_mask,mask)
+        if self.mask_loss_type == "bce_dice_edge":
+            loss = mask_loss(pred_mask, mask, edge_mask=kwargs.get("edge_mask"),
+                             dice_weight=self.dice_weight, edge_weight=self.edge_weight)
+        else:
+            loss = self.loss_fn(pred_mask,mask)
         pred_mask = pred_mask.float()
         mask_pred = torch.sigmoid(pred_mask)
 

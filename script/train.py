@@ -82,6 +82,9 @@ DROPPED_PRETRAINED_PREFIXES = ("auto_weight.", "cls_head.", "source_head.")
 PHASE1_TRAINABLE_MODULES = ["cls_adapter", "cls_head", "predict_head", "featurePyramid_net",
                             "fusion_layers", "auto_weight"]
 PHASE2_TRAINABLE_MODULES = ["source_head", "source_adapter", "auto_weight"]
+# --train_mask_only: only the localization decoder learns; backbones, fusion, cls and source
+# heads stay exactly as in the checkpoint, so detection / attribution results do not change
+MASK_TRAINABLE_MODULES = ["featurePyramid_net", "predict_head"]
 
 
 # ================== Arguments ==================
@@ -113,6 +116,12 @@ def get_args_parser():
                         help="optional full AniDet checkpoint to fine-tune (enables the phase freezing below)")
     parser.add_argument("--train_source_only", action="store_true",
                         help="with --checkpoint_path: freeze everything except the source head (phase 2)")
+    parser.add_argument("--train_mask_only", action="store_true",
+                        help="with --checkpoint_path: load every weight, train only the localization decoder")
+    parser.add_argument("--mask_loss_type", default="bce", choices=["bce", "bce_dice_edge"],
+                        help="bce = original; bce_dice_edge = edge-weighted BCE + Dice (needs --edge_mask_width for the edge part)")
+    parser.add_argument("--dice_weight", default=1.0, type=float)
+    parser.add_argument("--edge_weight", default=4.0, type=float, help="extra BCE weight of region-border pixels")
     parser.add_argument("--disable_source_loss", action="store_true", help="train without the source loss")
     parser.add_argument("--if_predict_label", action="store_true")
 
@@ -364,8 +373,10 @@ def build_model(args):
     if conv_pretrain_path.lower() == "none":
         conv_pretrain_path = None
     model = AniDet(seg_pretrain_path=args.seg_pretrain_path, conv_pretrain_path=conv_pretrain_path,
-                   image_size=args.image_size)
-    logger.info(f"Model: AniDet, SegFormer weights {args.seg_pretrain_path}, ConvNeXt weights {conv_pretrain_path}")
+                   image_size=args.image_size, mask_loss_type=args.mask_loss_type,
+                   dice_weight=args.dice_weight, edge_weight=args.edge_weight)
+    logger.info(f"Model: AniDet, SegFormer weights {args.seg_pretrain_path}, ConvNeXt weights {conv_pretrain_path}, "
+                f"mask loss {args.mask_loss_type}")
     return model
 
 
@@ -373,6 +384,22 @@ def apply_pretrained_checkpoint(model, args):
     """Load a full AniDet checkpoint and freeze modules by phase (same rules as _legacy/train.py)."""
     checkpoint = torch.load(args.checkpoint_path, map_location="cpu", weights_only=False)
     state_dict = checkpoint["model"]
+
+    if args.train_mask_only:
+        # A checkpoint of this code: every weight fits, nothing is dropped
+        model.load_state_dict(state_dict)
+        for param in model.parameters():
+            param.requires_grad = False
+        for name, param in model.named_parameters():
+            for module_name in MASK_TRAINABLE_MODULES:
+                if name.startswith(module_name + "."):
+                    param.requires_grad = True
+        # Frozen source head: skip its gradient work
+        args.disable_source_loss = True
+        logger.info(f"Mask-only fine-tune from {args.checkpoint_path} (epoch {checkpoint.get('epoch')}): "
+                    f"training only {MASK_TRAINABLE_MODULES}")
+        return
+
     dropped_keys = []
     for key in list(state_dict.keys()):
         if key.startswith(DROPPED_PRETRAINED_PREFIXES):

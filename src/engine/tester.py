@@ -23,15 +23,15 @@ def get_evaluator_inputs(evaluator, data_dict, label_prob):
     """
     batch_size = data_dict['image'].shape[0]
     if "pixel" in evaluator.name.lower():
-        # AI images only: a real image's pixel F1 / IoU is always 0
-        ai_index = data_dict['label'].view(-1) == 1
-        ai_count = int(ai_index.sum().item())
-        if ai_count == 0:
+        # Inpainting images only: real (all-zero mask) and text-to-image (all-one mask) excluded
+        inpaint_index = misc.partial_mask_index(data_dict['mask'])
+        inpaint_count = int(inpaint_index.sum().item())
+        if inpaint_count == 0:
             return None, 0
-        inputs = {"predict": data_dict['pred_mask'][ai_index], "mask": data_dict['mask'][ai_index]}
+        inputs = {"predict": data_dict['pred_mask'][inpaint_index], "mask": data_dict['mask'][inpaint_index]}
         if 'shape_mask' in data_dict:
-            inputs["shape_mask"] = data_dict['shape_mask'][ai_index]
-        return inputs, ai_count
+            inputs["shape_mask"] = data_dict['shape_mask'][inpaint_index]
+        return inputs, inpaint_count
     # Image metrics get the probability (AUC needs scores); source metrics read predict_source
     inputs = dict(data_dict)
     inputs["predict_label"] = label_prob

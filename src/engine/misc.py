@@ -31,6 +31,18 @@ else:
 # (handlers are set up by script/train.py)
 logger = logging.getLogger(__name__)
 
+
+def partial_mask_index(mask):
+    """Boolean index (B,) of masks with both tampered and authentic pixels, i.e. inpainting.
+
+    Pixel metrics are defined on these only: a real image (all-zero mask) always scores 0,
+    and a text-to-image one (all-one mask) is trivial, so both would distort localization.
+    """
+    flat_mask = mask.view(mask.shape[0], -1)
+    has_tampered = flat_mask.max(dim=1).values > 0.5
+    has_authentic = flat_mask.min(dim=1).values < 0.5
+    return torch.logical_and(has_tampered, has_authentic)
+
 class SmoothedValue(object):
     """Track a series of values and provide access to smoothed values over a
     window or the global series average.
