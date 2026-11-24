@@ -164,9 +164,17 @@ def list_images(datasets):
 # ================== Model ==================
 def load_model(checkpoint_path, args, device):
     """AniDet with the checkpoint's weights (no ImageNet weights needed: all are overwritten)."""
-    model = AniDet(seg_pretrain_path=None, conv_pretrain_path=None, image_size=args.image_size)
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    # Checkpoints trained with --mask_refiner carry its weights; build the matching model
+    use_mask_refiner = False
+    for key in checkpoint["model"].keys():
+        if key.startswith("mask_refiner."):
+            use_mask_refiner = True
+            break
+    model = AniDet(seg_pretrain_path=None, conv_pretrain_path=None, image_size=args.image_size,
+                   use_mask_refiner=use_mask_refiner)
     model.load_state_dict(checkpoint["model"])
+    print(f"Mask refiner: {use_mask_refiner}")
     model.to(device)
     model.eval()
     epoch = checkpoint.get("epoch", "unknown")

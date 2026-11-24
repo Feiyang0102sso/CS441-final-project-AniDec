@@ -85,6 +85,7 @@ PHASE2_TRAINABLE_MODULES = ["source_head", "source_adapter", "auto_weight"]
 # --train_mask_only: only the localization decoder learns; backbones, fusion, cls and source
 # heads stay exactly as in the checkpoint, so detection / attribution results do not change
 MASK_TRAINABLE_MODULES = ["featurePyramid_net", "predict_head"]
+MASK_REFINER_PREFIX = "mask_refiner."  # --mask_refiner: new module, absent from older checkpoints
 
 
 # ================== Arguments ==================
@@ -122,6 +123,9 @@ def get_args_parser():
                         help="bce = original; bce_dice_edge = edge-weighted BCE + Dice (needs --edge_mask_width for the edge part)")
     parser.add_argument("--dice_weight", default=1.0, type=float)
     parser.add_argument("--edge_weight", default=4.0, type=float, help="extra BCE weight of region-border pixels")
+    parser.add_argument("--mask_refiner", action="store_true",
+                        help="add the high-resolution MaskRefiner (src/models/AniDet/mask_refiner.py); "
+                             "with --train_mask_only it is trained together with the decoder")
     parser.add_argument("--disable_source_loss", action="store_true", help="train without the source loss")
     parser.add_argument("--if_predict_label", action="store_true")
 
@@ -374,9 +378,10 @@ def build_model(args):
         conv_pretrain_path = None
     model = AniDet(seg_pretrain_path=args.seg_pretrain_path, conv_pretrain_path=conv_pretrain_path,
                    image_size=args.image_size, mask_loss_type=args.mask_loss_type,
-                   dice_weight=args.dice_weight, edge_weight=args.edge_weight)
+                   dice_weight=args.dice_weight, edge_weight=args.edge_weight,
+                   use_mask_refiner=args.mask_refiner)
     logger.info(f"Model: AniDet, SegFormer weights {args.seg_pretrain_path}, ConvNeXt weights {conv_pretrain_path}, "
-                f"mask loss {args.mask_loss_type}")
+                f"mask loss {args.mask_loss_type}, mask refiner {args.mask_refiner}")
     return model
 
 
@@ -386,18 +391,32 @@ def apply_pretrained_checkpoint(model, args):
     state_dict = checkpoint["model"]
 
     if args.train_mask_only:
-        # A checkpoint of this code: every weight fits, nothing is dropped
-        model.load_state_dict(state_dict)
+        # A checkpoint of this code: every weight fits, nothing is dropped. Only a new mask
+        # refiner may be missing (it then starts from its zero-residual init).
+        load_result = model.load_state_dict(state_dict, strict=False)
+        missing_keys = []
+        for key in load_result.missing_keys:
+            if not key.startswith(MASK_REFINER_PREFIX):
+                missing_keys.append(key)
+        if len(missing_keys) > 0 or len(load_result.unexpected_keys) > 0:
+            raise RuntimeError(f"Checkpoint does not fit the model: missing {missing_keys}, "
+                               f"unexpected {load_result.unexpected_keys}")
+        if len(load_result.missing_keys) > 0:
+            logger.info(f"Mask refiner not in the checkpoint: {len(load_result.missing_keys)} tensors start fresh")
+
+        trainable_modules = list(MASK_TRAINABLE_MODULES)
+        if args.mask_refiner:
+            trainable_modules.append("mask_refiner")
         for param in model.parameters():
             param.requires_grad = False
         for name, param in model.named_parameters():
-            for module_name in MASK_TRAINABLE_MODULES:
+            for module_name in trainable_modules:
                 if name.startswith(module_name + "."):
                     param.requires_grad = True
         # Frozen source head: skip its gradient work
         args.disable_source_loss = True
         logger.info(f"Mask-only fine-tune from {args.checkpoint_path} (epoch {checkpoint.get('epoch')}): "
-                    f"training only {MASK_TRAINABLE_MODULES}")
+                    f"training only {trainable_modules}")
         return
 
     dropped_keys = []

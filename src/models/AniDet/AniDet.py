@@ -14,6 +14,7 @@ from timm.models.layers import DropPath, to_2tuple, trunc_normal_
 from .dct_extractor import DctFrequencyExtractor
 from .shearlet_extractor import ShearletFrequencyExtractor
 from .mask_loss import mask_loss
+from .mask_refiner import MaskRefiner
 import math
 from functools import partial
 
@@ -716,11 +717,13 @@ class PredictHead(nn.Module):
 
 class AniDet(nn.Module):
     def __init__(self, seg_pretrain_path, conv_pretrain_path=None, freeze_segmodel=False, image_size=512,
-                 mask_loss_type="bce", dice_weight=1.0, edge_weight=4.0):
+                 mask_loss_type="bce", dice_weight=1.0, edge_weight=4.0, use_mask_refiner=False):
         """
         Args:
             mask_loss_type (str): "bce" (original: plain BCE) or "bce_dice_edge"
                 (edge-weighted BCE + Dice, see mask_loss.py; uses edge_mask if the data has it).
+            use_mask_refiner (bool): add the high-resolution MaskRefiner (mask_refiner.py) after
+                the original decoder. Off = original model, old checkpoints load unchanged.
         """
         super(AniDet, self).__init__()
         self.mask_loss_type = mask_loss_type
@@ -754,6 +757,10 @@ class AniDet(nn.Module):
             top_block=None,
             norm="LN",
             )
+        # High-resolution refinement of the mask (None = original model)
+        self.mask_refiner = None
+        if use_mask_refiner:
+            self.mask_refiner = MaskRefiner()
         # ============ Adapter MLP ============
         # Frozen backbone features are domain-specific to author's dataset.
         # A single Linear(384,1) cannot remap them for wild images.
@@ -815,12 +822,14 @@ class AniDet(nn.Module):
         y = self.segformer.stage1(B, input_low)
         fused_feat = torch.cat([x, y], dim=1)
         fused_feat = self.fusion_layers[0](fused_feat)
+        fused_quarter = fused_feat  # [b, 96, 128, 128], skip for the mask refiner
 
 
         x = self.convnext.stages[1](fused_feat)
         y = self.segformer.stage2(B, y)
         fused_feat = torch.cat([x, y], dim=1)
         fused_feat = self.fusion_layers[1](fused_feat)
+        fused_eighth = fused_feat  # [b, 192, 64, 64], skip for the mask refiner
 
         x = self.convnext.stages[2](fused_feat)
         y = self.segformer.stage3(B, y)
@@ -830,8 +839,12 @@ class AniDet(nn.Module):
 
         multiscale_feat = self.featurePyramid_net(fused_feat)
 
-        pred_mask = self.predict_head(multiscale_feat)
-        pred_mask = self.resize(pred_mask)
+        coarse_mask = self.predict_head(multiscale_feat)  # 1/4 resolution logits
+        pred_mask = self.resize(coarse_mask)
+        if self.mask_refiner is not None:
+            # 1/2 resolution residual, added at full size (zero at init = original prediction)
+            mask_residual = self.mask_refiner(coarse_mask, fused_quarter, fused_eighth, input_high)
+            pred_mask = pred_mask + self.resize(mask_residual)
         if self.mask_loss_type == "bce_dice_edge":
             loss = mask_loss(pred_mask, mask, edge_mask=kwargs.get("edge_mask"),
                              dice_weight=self.dice_weight, edge_weight=self.edge_weight)
