@@ -1,0 +1,68 @@
+{
+  "command": "script/train.py --data_root data512 --train_json data512/train.json data512/train-pixiv.json --val_json data512/val.json data512/val-pixiv.json --test_json data512/test.json data512/test-pixiv.json --seg_pretrain_path ckpts/pre-train/mit_b3.pth --conv_pretrain_path ckpts/pre-train/convnext_tiny.pth --if_resizing --image_size 512 --epochs 30 --warmup_epochs 2 --batch_size 8 --accum_iter 2 --lr 1e-4 --test_batch_size 16 --num_workers 8 --output_dir output_dir --run_name anidet --resume output_dir/anidet_20261123-191032/checkpoints/checkpoint-last.pth --epochs 15",
+  "start_time": "2026-11-24T00:40:48",
+  "git_commit": "unknown",
+  "python": "3.12.16",
+  "torch": "2.15.0+cu132",
+  "cuda": "13.2",
+  "gpu": "NVIDIA A100-SXM4-80GB MIG 2g.20gb",
+  "dataset_sizes": {
+    "train": 33383,
+    "val": 4174
+  },
+  "args": {
+    "data_root": "data512",
+    "train_json": [
+      "data512/train.json",
+      "data512/train-pixiv.json"
+    ],
+    "val_json": [
+      "data512/val.json",
+      "data512/val-pixiv.json"
+    ],
+    "test_json": [
+      "data512/test.json",
+      "data512/test-pixiv.json"
+    ],
+    "no_final_test": false,
+    "image_size": 512,
+    "if_padding": false,
+    "if_resizing": true,
+    "edge_mask_width": null,
+    "use_heavy_aug": false,
+    "debug_subset": 0,
+    "seg_pretrain_path": "ckpts/pre-train/mit_b3.pth",
+    "conv_pretrain_path": "ckpts/pre-train/convnext_tiny.pth",
+    "checkpoint_path": "",
+    "train_source_only": false,
+    "disable_source_loss": false,
+    "if_predict_label": false,
+    "batch_size": 8,
+    "accum_iter": 2,
+    "test_batch_size": 16,
+    "epochs": 15,
+    "warmup_epochs": 2,
+    "lr": 0.0001,
+    "blr": 0.001,
+    "min_lr": 0.0,
+    "weight_decay": 0.05,
+    "if_not_amp": true,
+    "seed": 42,
+    "num_workers": 8,
+    "device": "cuda",
+    "test_period": 1,
+    "no_model_eval": false,
+    "best_metric": [
+      "image-level AUC",
+      "pixel-level F1",
+      "source-level F1"
+    ],
+    "output_dir": "output_dir",
+    "run_name": "anidet",
+    "resume": "output_dir/anidet_20261123-191032/checkpoints/checkpoint-last.pth",
+    "log_freq": 20,
+    "console_freq": 200,
+    "log_per_epoch_count": 20,
+    "distributed": false
+  }
+}

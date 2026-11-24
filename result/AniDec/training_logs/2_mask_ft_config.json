@@ -1,0 +1,70 @@
+{
+  "command": "script/train.py --data_root data512 --train_json data512/train.json data512/train-pixiv.json --val_json data512/val.json data512/val-pixiv.json --test_json data512/test.json data512/test-pixiv.json --seg_pretrain_path ckpts/pre-train/mit_b3.pth --conv_pretrain_path ckpts/pre-train/convnext_tiny.pth --if_resizing --image_size 512 --epochs 30 --warmup_epochs 2 --batch_size 8 --accum_iter 2 --lr 1e-4 --test_batch_size 16 --num_workers 8 --output_dir output_dir --run_name anidet --checkpoint_path output_dir/anidet_20261123-191032/checkpoints/checkpoint-best.pth --train_mask_only --mask_loss_type bce_dice_edge --dice_weight 1.0 --edge_weight 4.0 --edge_mask_width 7 --epochs 5 --warmup_epochs 1 --lr 5e-5 --best_metric pixel-level F1 --run_name mask_ft",
+  "start_time": "2026-11-24T07:18:38",
+  "git_commit": "unknown",
+  "python": "3.12.16",
+  "torch": "2.15.0+cu132",
+  "cuda": "13.2",
+  "gpu": "NVIDIA A100-SXM4-80GB MIG 2g.20gb",
+  "dataset_sizes": {
+    "train": 33383,
+    "val": 4174
+  },
+  "args": {
+    "data_root": "data512",
+    "train_json": [
+      "data512/train.json",
+      "data512/train-pixiv.json"
+    ],
+    "val_json": [
+      "data512/val.json",
+      "data512/val-pixiv.json"
+    ],
+    "test_json": [
+      "data512/test.json",
+      "data512/test-pixiv.json"
+    ],
+    "no_final_test": false,
+    "image_size": 512,
+    "if_padding": false,
+    "if_resizing": true,
+    "edge_mask_width": 7,
+    "use_heavy_aug": false,
+    "debug_subset": 0,
+    "seg_pretrain_path": "ckpts/pre-train/mit_b3.pth",
+    "conv_pretrain_path": "ckpts/pre-train/convnext_tiny.pth",
+    "checkpoint_path": "output_dir/anidet_20261123-191032/checkpoints/checkpoint-best.pth",
+    "train_source_only": false,
+    "train_mask_only": true,
+    "mask_loss_type": "bce_dice_edge",
+    "dice_weight": 1.0,
+    "edge_weight": 4.0,
+    "disable_source_loss": true,
+    "if_predict_label": false,
+    "batch_size": 8,
+    "accum_iter": 2,
+    "test_batch_size": 16,
+    "epochs": 5,
+    "warmup_epochs": 1,
+    "lr": 5e-05,
+    "blr": 0.001,
+    "min_lr": 0.0,
+    "weight_decay": 0.05,
+    "if_not_amp": true,
+    "seed": 42,
+    "num_workers": 8,
+    "device": "cuda",
+    "test_period": 1,
+    "no_model_eval": false,
+    "best_metric": [
+      "pixel-level F1"
+    ],
+    "output_dir": "output_dir",
+    "run_name": "mask_ft",
+    "resume": null,
+    "log_freq": 20,
+    "console_freq": 200,
+    "log_per_epoch_count": 20,
+    "distributed": false
+  }
+}
