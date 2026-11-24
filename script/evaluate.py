@@ -22,12 +22,14 @@ never used to choose anything).
 Outputs (default: <run_dir>/eval_<timestamp>/):
     summary.md       readable tables for the report
     metrics.json     every number
-    per_image.csv    one row per test image (for error analysis)
+    per_image.csv    one row per test image (for error analysis, see script/analyze_errors.py)
     confusion_image.png, confusion_source.png
+    pred_masks/      with --save_pred_masks: predicted masks of inpainting images (8-bit PNG)
 
 Usage (from the project root):
     python script/evaluate.py --checkpoint output_dir/<run>/checkpoints/checkpoint-best.pth
     python script/evaluate.py --checkpoint ... --tune_on_val
+    python script/evaluate.py --checkpoint ... --save_pred_masks   # then script/analyze_errors.py
 """
 import argparse
 import csv
@@ -48,6 +50,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
+from PIL import Image
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precision_score,
                              recall_score, roc_auc_score)
 from torch.utils.data import ConcatDataset, DataLoader
@@ -87,6 +90,8 @@ def get_args():
     parser.add_argument("--limit", default=0, type=int, help="evaluate only the first N images (quick check)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--output_dir", default=None, help="default: <run_dir>/eval_<timestamp>")
+    parser.add_argument("--save_pred_masks", action="store_true",
+                        help="save the predicted mask of every test inpainting image to <output_dir>/pred_masks")
     return parser.parse_args()
 
 
@@ -147,7 +152,12 @@ def list_images(datasets):
     for dataset in datasets:
         for image_path, gt_entry in zip(dataset.tp_path, dataset.gt_path):
             category, generator, subset = describe_image(image_path, gt_entry)
-            images.append({"path": image_path, "category": category, "generator": generator, "subset": subset})
+            # For inpainting images the gt entry is the mask file; real / t2i have no mask file
+            mask_path = ""
+            if category == "inpaint":
+                mask_path = gt_entry
+            images.append({"path": image_path, "category": category, "generator": generator, "subset": subset,
+                           "mask_path": mask_path})
     return images
 
 
@@ -209,16 +219,26 @@ def pixel_f1_curve(pred_prob, gt_mask, thresholds):
 
 
 # ================== Inference ==================
+def save_pred_mask(pred_prob, mask_dir, image_index):
+    """Save one predicted probability mask as an 8-bit PNG; return its file path."""
+    pixels = (pred_prob.float().clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
+    mask_file = mask_dir / f"{image_index:05d}.png"
+    Image.fromarray(pixels).save(mask_file)
+    return str(mask_file)
+
+
 def run_inference(model, datasets, images, args, device, with_pixels, pixel_curve=False,
-                  tuned_pixel_threshold=None):
+                  tuned_pixel_threshold=None, pred_mask_dir=None):
     """Run the model over every image; fill each image dict with its predictions and scores.
 
     Args:
-        with_pixels (bool): per-image pixel scores at args.pixel_threshold (AI images).
+        with_pixels (bool): per-image pixel scores at args.pixel_threshold (AI images), plus the
+            ground-truth / predicted tampered area of inpainting images.
         pixel_curve (bool): pixel F1 at every PIXEL_THRESHOLD_GRID value (inpainting images),
             used to tune the pixel threshold on val.
         tuned_pixel_threshold (float | None): also score AI images at this threshold
             (keys "tuned_px_*").
+        pred_mask_dir (Path | None): save predicted masks of inpainting images there.
     """
     loader = DataLoader(ConcatDataset(datasets), batch_size=args.batch_size, shuffle=False,
                         num_workers=args.num_workers, pin_memory=True)
@@ -253,6 +273,12 @@ def run_inference(model, datasets, images, args, device, with_pixels, pixel_curv
                     if tuned_pixel_threshold is not None:
                         info.update(pixel_scores(pred_mask, gt_mask, tuned_pixel_threshold, False,
                                                  prefix="tuned_px_"))
+                if with_pixels and info["category"] == "inpaint":
+                    # Fraction of the image that is tampered (ground truth) / predicted as tampered
+                    info["mask_area"] = float((gt_mask > 0.5).float().mean().item())
+                    info["pred_area"] = float((pred_mask > args.pixel_threshold).float().mean().item())
+                    if pred_mask_dir is not None:
+                        info["pred_mask_file"] = save_pred_mask(pred_mask, pred_mask_dir, image_index)
                 if pixel_curve and info["category"] == "inpaint":
                     info["px_f1_curve"] = pixel_f1_curve(pred_mask, gt_mask, curve_thresholds)
                 image_index = image_index + 1
@@ -518,7 +544,8 @@ def write_summary(report, args, epoch, output_dir):
 def write_per_image(images, output_dir):
     """per_image.csv: one row per test image."""
     fieldnames = ["path", "subset", "category", "generator", "label", "prob", "source_label", "source_pred",
-                  "px_f1", "px_iou", "px_precision", "px_recall", "px_auc", "tuned_px_f1", "tuned_px_iou"]
+                  "px_f1", "px_iou", "px_precision", "px_recall", "px_auc", "tuned_px_f1", "tuned_px_iou",
+                  "mask_area", "pred_area", "mask_path", "pred_mask_file"]
     with (output_dir / "per_image.csv").open("w", encoding="utf-8", newline="") as opened_file:
         writer = csv.DictWriter(opened_file, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
@@ -581,10 +608,15 @@ def main():
             tuned_pixel = (tuned_pixel_threshold, val_pixel_f1)
             print(f"Best pixel threshold on val: {tuned_pixel_threshold:.2f} (val inpainting F1 {val_pixel_f1:.4f})")
 
+    pred_mask_dir = None
+    if args.save_pred_masks:
+        pred_mask_dir = output_dir / "pred_masks"
+        pred_mask_dir.mkdir(exist_ok=True)
+
     print(f"Test pass: {args.test_json}")
     test_datasets = build_dataset(args.test_json, args)
     images = run_inference(model, test_datasets, list_images(test_datasets), args, device, with_pixels=True,
-                           tuned_pixel_threshold=tuned_pixel_threshold)
+                           tuned_pixel_threshold=tuned_pixel_threshold, pred_mask_dir=pred_mask_dir)
 
     report = build_report(images, args, tuned, tuned_pixel)
     report["checkpoint"] = str(checkpoint_path)
