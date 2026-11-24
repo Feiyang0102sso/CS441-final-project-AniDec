@@ -5,7 +5,7 @@
 # Extra arguments override the defaults below, e.g. a 5-minute end-to-end check first:
 #     bash script/train.sh --debug_subset 200 --epochs 1 --run_name smoke
 # Resume an interrupted run:
-#     bash script/train.sh --resume output_dir/<run>/checkpoints/checkpoint-last.pth
+#     bash script/train.sh --resume output_dir/<run>/weights/checkpoint-last.pth
 #
 # Needs on the server (not in git): data512/ and ckpts/pre-train/{mit_b3,convnext_tiny}.pth
 set -euo pipefail

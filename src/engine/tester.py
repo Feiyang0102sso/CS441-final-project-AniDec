@@ -167,7 +167,8 @@ def test_one_epoch(model: torch.nn.Module,
         metric_logger = misc.MetricLogger(delimiter="  ")
         # F1 evaluation for an Epoch during training
         print_freq = 20
-        header = 'Test: [{}]'.format(epoch)
+        # e.g. 'val: [3]' or 'test: [12]', so validation and the final test differ in train.log
+        header = '{}: [{}]'.format(name, epoch)
         
         # Full test on the vanilla dataloader with drop_last==True
         data_dict, output_dict = test_one_loader(
@@ -250,7 +251,7 @@ def test_one_epoch(model: torch.nn.Module,
             if evaluator.name in metric_logger.meters:
                 metrics_to_print[evaluator.name] = metric_logger.meters[evaluator.name].global_avg
         
-        misc.print_metrics_table(metrics_to_print, title=f"Test Results - Epoch {epoch}")
+        misc.print_metrics_table(metrics_to_print, title=f"{name} results - epoch {epoch}")
 
         if log_writer is not None:
             if is_test:

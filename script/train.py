@@ -15,7 +15,9 @@ Run folder (<output_dir>/<run_name>_<YYYYmmdd-HHMMSS>/):
     metrics/epochs.csv     every epoch: all train and val metrics, val score, best flag
     metrics/epochs.jsonl   same, one JSON per line
     plots/*.png            curves, redrawn after every epoch (src/engine/plotting.py)
-    checkpoints/           checkpoint-last.pth, checkpoint-best.pth
+    weights/               checkpoint-last.pth, checkpoint-best.pth
+                           (not "checkpoints/": JupyterLab cannot open a folder of that name,
+                           since ".../checkpoints" is a reserved Jupyter API path)
     test_metrics.json      final test of the best checkpoint
     tensorboard/           TensorBoard events
 The console only shows short progress lines and one summary line per epoch.
@@ -72,6 +74,9 @@ SUMMARY_METRICS = [
     ("src F1", "source-level F1"),
 ]
 SOURCE_CLASS_NAMES = ["Real", "FLUX", "SDXL", "SD"]  # source label 0..3 (src/datasets/iml_datasets.py)
+# Folder for checkpoint-*.pth. Not "checkpoints": Jupyter reserves the URL ".../<path>/checkpoints"
+# for file checkpoints, so JupyterLab cannot open a folder with that name.
+WEIGHTS_DIR_NAME = "weights"
 # Pretrained full-model checkpoint (--checkpoint_path): heads whose shape changed since then
 DROPPED_PRETRAINED_PREFIXES = ("auto_weight.", "cls_head.", "source_head.")
 PHASE1_TRAINABLE_MODULES = ["cls_adapter", "cls_head", "predict_head", "featurePyramid_net",
@@ -237,7 +242,11 @@ def write_config(run_dir, args, dataset_sizes):
         "dataset_sizes": dataset_sizes,
         "args": vars(args),
     }
+    # A resumed run keeps the original config.json and writes its own next to it
     config_file = run_dir / "config.json"
+    if args.resume:
+        timestamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        config_file = run_dir / f"config_resume_{timestamp}.json"
     config_file.write_text(json.dumps(config, indent=2, default=str), encoding="utf-8")
     logger.debug("Config:\n" + json.dumps(config, indent=2, default=str))
 
@@ -443,12 +452,12 @@ def format_summary(stats):
 def prepare_run_dir(args):
     """New timestamped run folder, or the folder of the checkpoint being resumed."""
     if args.resume:
-        # <run_dir>/checkpoints/checkpoint-last.pth
+        # <run_dir>/weights/checkpoint-last.pth
         run_dir = Path(args.resume).resolve().parent.parent
     else:
         timestamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         run_dir = Path(args.output_dir) / f"{args.run_name}_{timestamp}"
-    for sub_dir in ["metrics", "plots", "checkpoints", "tensorboard"]:
+    for sub_dir in ["metrics", "plots", WEIGHTS_DIR_NAME, "tensorboard"]:
         (run_dir / sub_dir).mkdir(parents=True, exist_ok=True)
     return run_dir
 
@@ -456,9 +465,9 @@ def prepare_run_dir(args):
 # ================== Final test ==================
 def run_final_test(model, run_dir, args, device):
     """Evaluate checkpoint-best.pth (or -last if no best) on the test split; write test_metrics.json."""
-    checkpoint_file = run_dir / "checkpoints" / "checkpoint-best.pth"
+    checkpoint_file = run_dir / WEIGHTS_DIR_NAME / "checkpoint-best.pth"
     if not checkpoint_file.exists():
-        checkpoint_file = run_dir / "checkpoints" / "checkpoint-last.pth"
+        checkpoint_file = run_dir / WEIGHTS_DIR_NAME / "checkpoint-last.pth"
     checkpoint = torch.load(checkpoint_file, map_location="cpu", weights_only=False)
     model.load_state_dict(checkpoint["model"])
     logger.info(f"Final test: {checkpoint_file.name} (epoch {checkpoint['epoch']}) on {args.test_json}")
@@ -548,7 +557,7 @@ def main(args):
     step_log = StepLog(run_dir / "metrics" / "steps.csv")
     epoch_log = EpochLog(run_dir / "metrics")
     evaluators = build_evaluators()
-    checkpoint_dir = run_dir / "checkpoints"
+    checkpoint_dir = run_dir / WEIGHTS_DIR_NAME
 
     training_start = time.time()
     for epoch in range(start_epoch, args.epochs):
