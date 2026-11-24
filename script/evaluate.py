@@ -13,9 +13,11 @@ Protocol (each task only on the images where it is defined):
       (generator unknown, source label -100) are skipped.
     Every table is also split by subset: the generated test set and the Pixiv "wild" set.
 
-Optional (--tune_on_val): pick the image threshold that maximizes image F1 on the validation
-split and report the test detection metrics at that threshold too (the test set is never
-used to choose anything).
+Optional (--tune_on_val): on the validation split, pick
+    - the image threshold that maximizes image F1, and
+    - the pixel threshold that maximizes the mean per-image pixel F1 on inpainting images,
+and report the test detection / localization metrics at those thresholds too (the test set is
+never used to choose anything).
 
 Outputs (default: <run_dir>/eval_<timestamp>/):
     summary.md       readable tables for the report
@@ -63,6 +65,7 @@ UNKNOWN_SOURCE_LABEL = -100  # Pixiv AI works (src/datasets/iml_datasets.py)
 PIXIV_DIR_SUFFIX = "pixiv"
 SUBSETS = ["all", "generated", "pixiv"]  # rows of every table
 THRESHOLD_GRID = np.linspace(0.01, 0.99, 99)  # candidate image thresholds for --tune_on_val
+PIXEL_THRESHOLD_GRID = np.round(np.arange(0.05, 0.951, 0.05), 2)  # candidate pixel thresholds
 LOG_EVERY_BATCHES = 50
 
 
@@ -75,7 +78,7 @@ def get_args():
     parser.add_argument("--test_json", nargs="+", default=DEFAULT_TEST_JSON)
     parser.add_argument("--val_json", nargs="+", default=DEFAULT_VAL_JSON)
     parser.add_argument("--tune_on_val", action="store_true",
-                        help="also report detection at the image threshold that is best on val")
+                        help="also report test metrics at the image / pixel thresholds that are best on val")
     parser.add_argument("--image_threshold", default=0.5, type=float)
     parser.add_argument("--pixel_threshold", default=0.5, type=float)
     parser.add_argument("--image_size", default=512, type=int)
@@ -162,12 +165,13 @@ def load_model(checkpoint_path, args, device):
 
 
 # ================== Per-image pixel scores ==================
-def pixel_scores(pred_prob, gt_mask, threshold, with_auc):
+def pixel_scores(pred_prob, gt_mask, threshold, with_auc, prefix="px_"):
     """F1 / IoU / precision / recall (and AUC) of one predicted mask against its ground truth.
 
     Args:
         pred_prob (Tensor): H x W probabilities.
         gt_mask (Tensor): H x W, 1 = tampered.
+        prefix (str): key prefix, e.g. "px_" (default threshold) or "tuned_px_" (val-tuned one).
     """
     pred = pred_prob > threshold
     gt = gt_mask > 0.5
@@ -176,22 +180,50 @@ def pixel_scores(pred_prob, gt_mask, threshold, with_auc):
     fn = torch.logical_and(torch.logical_not(pred), gt).sum().item()
 
     scores = {}
-    scores["px_f1"] = 2 * tp / max(2 * tp + fp + fn, 1)
-    scores["px_iou"] = tp / max(tp + fp + fn, 1)
-    scores["px_precision"] = tp / max(tp + fp, 1)
-    scores["px_recall"] = tp / max(tp + fn, 1)
+    scores[prefix + "f1"] = 2 * tp / max(2 * tp + fp + fn, 1)
+    scores[prefix + "iou"] = tp / max(tp + fp + fn, 1)
+    scores[prefix + "precision"] = tp / max(tp + fp, 1)
+    scores[prefix + "recall"] = tp / max(tp + fn, 1)
     if with_auc:
         # Defined only when the mask has both tampered and authentic pixels (inpainting)
-        scores["px_auc"] = roc_auc_score(gt.flatten().cpu().numpy(), pred_prob.flatten().float().cpu().numpy())
+        scores[prefix + "auc"] = roc_auc_score(gt.flatten().cpu().numpy(), pred_prob.flatten().float().cpu().numpy())
     return scores
 
 
+def pixel_f1_curve(pred_prob, gt_mask, thresholds):
+    """Pixel F1 of one mask at every threshold at once.
+
+    Args:
+        thresholds (Tensor): T candidate thresholds, on the same device as pred_prob.
+
+    Returns:
+        list[float]: T F1 values.
+    """
+    pred = pred_prob.float().unsqueeze(0) > thresholds.view(-1, 1, 1)  # T x H x W
+    gt = (gt_mask > 0.5).unsqueeze(0)
+    tp = torch.logical_and(pred, gt).sum(dim=(1, 2)).float()
+    fp = torch.logical_and(pred, torch.logical_not(gt)).sum(dim=(1, 2)).float()
+    fn = torch.logical_and(torch.logical_not(pred), gt).sum(dim=(1, 2)).float()
+    f1 = 2 * tp / torch.clamp(2 * tp + fp + fn, min=1)
+    return f1.cpu().tolist()
+
+
 # ================== Inference ==================
-def run_inference(model, datasets, images, args, device, with_pixels):
-    """Run the model over every image; fill each image dict with its predictions and scores."""
+def run_inference(model, datasets, images, args, device, with_pixels, pixel_curve=False,
+                  tuned_pixel_threshold=None):
+    """Run the model over every image; fill each image dict with its predictions and scores.
+
+    Args:
+        with_pixels (bool): per-image pixel scores at args.pixel_threshold (AI images).
+        pixel_curve (bool): pixel F1 at every PIXEL_THRESHOLD_GRID value (inpainting images),
+            used to tune the pixel threshold on val.
+        tuned_pixel_threshold (float | None): also score AI images at this threshold
+            (keys "tuned_px_*").
+    """
     loader = DataLoader(ConcatDataset(datasets), batch_size=args.batch_size, shuffle=False,
                         num_workers=args.num_workers, pin_memory=True)
     use_amp = device.type == "cuda"
+    curve_thresholds = torch.tensor(PIXEL_THRESHOLD_GRID, dtype=torch.float32, device=device)
     image_index = 0
     start_time = time.time()
 
@@ -213,10 +245,16 @@ def run_inference(model, datasets, images, args, device, with_pixels):
                 info["prob"] = float(output["pred_label_prob"][i].item())
                 info["source_label"] = int(data_dict["source_label"][i].item())
                 info["source_pred"] = int(output["pred_source"][i].item())
+                pred_mask = output["pred_mask"][i, 0]
+                gt_mask = data_dict["mask"][i, 0]
                 if with_pixels and info["category"] != "real":
                     with_auc = info["category"] == "inpaint"
-                    info.update(pixel_scores(output["pred_mask"][i, 0], data_dict["mask"][i, 0],
-                                             args.pixel_threshold, with_auc))
+                    info.update(pixel_scores(pred_mask, gt_mask, args.pixel_threshold, with_auc))
+                    if tuned_pixel_threshold is not None:
+                        info.update(pixel_scores(pred_mask, gt_mask, tuned_pixel_threshold, False,
+                                                 prefix="tuned_px_"))
+                if pixel_curve and info["category"] == "inpaint":
+                    info["px_f1_curve"] = pixel_f1_curve(pred_mask, gt_mask, curve_thresholds)
                 image_index = image_index + 1
                 if args.limit > 0 and image_index >= args.limit:
                     return images[:image_index]
@@ -266,17 +304,40 @@ def detection_metrics(images, threshold):
     return metrics
 
 
-def pixel_metrics(images):
-    """Mean of the per-image pixel scores."""
+def pixel_metrics(images, prefix="px_"):
+    """Mean of the per-image pixel scores stored under prefix ("px_" or "tuned_px_")."""
     metrics = {"images": len(images)}
-    for key in ["px_f1", "px_iou", "px_precision", "px_recall", "px_auc"]:
+    for name in ["f1", "iou", "precision", "recall", "auc"]:
         values = []
         for info in images:
-            if key in info:
-                values.append(info[key])
+            if prefix + name in info:
+                values.append(info[prefix + name])
         if len(values) > 0:
-            metrics[key.replace("px_", "")] = float(np.mean(values))
+            metrics[name] = float(np.mean(values))
     return metrics
+
+
+def best_pixel_threshold(images):
+    """Pixel threshold with the highest mean per-image F1 over inpainting images (ties: closest to 0.5).
+
+    Returns:
+        tuple[float, float]: (threshold, mean F1 at that threshold), or (None, None) if no curve.
+    """
+    curves = []
+    for info in images:
+        if "px_f1_curve" in info:
+            curves.append(info["px_f1_curve"])
+    if len(curves) == 0:
+        return None, None
+    mean_curve = np.mean(np.array(curves), axis=0)
+    best_index = 0
+    for index in range(len(PIXEL_THRESHOLD_GRID)):
+        is_better = mean_curve[index] > mean_curve[best_index] + 1e-12
+        is_tie_closer = (abs(mean_curve[index] - mean_curve[best_index]) <= 1e-12
+                         and abs(PIXEL_THRESHOLD_GRID[index] - 0.5) < abs(PIXEL_THRESHOLD_GRID[best_index] - 0.5))
+        if is_better or is_tie_closer:
+            best_index = index
+    return float(PIXEL_THRESHOLD_GRID[best_index]), float(mean_curve[best_index])
 
 
 def source_metrics(images):
@@ -292,10 +353,14 @@ def source_metrics(images):
     if len(labels) == 0:
         return metrics
     metrics["accuracy"] = float(accuracy_score(labels, preds))
-    metrics["macro_f1"] = float(f1_score(labels, preds, labels=SOURCE_LABELS, average="macro", zero_division=0))
+    # Macro F1 over the classes present in this subset only: e.g. the Pixiv subset has only
+    # real images with a known source, and absent classes would add 0s to the average
+    present_labels = sorted(set(labels))
+    metrics["macro_f1"] = float(f1_score(labels, preds, labels=present_labels, average="macro", zero_division=0))
     per_class = f1_score(labels, preds, labels=SOURCE_LABELS, average=None, zero_division=0)
-    for class_name, value in zip(SOURCE_CLASS_NAMES, per_class):
-        metrics[f"f1_{class_name}"] = float(value)
+    for label, class_name, value in zip(SOURCE_LABELS, SOURCE_CLASS_NAMES, per_class):
+        if label in present_labels:
+            metrics[f"f1_{class_name}"] = float(value)
     metrics["confusion"] = confusion_matrix(labels, preds, labels=SOURCE_LABELS).tolist()
     return metrics
 
@@ -341,8 +406,13 @@ def best_threshold(images):
     return best_value, float(best_f1)
 
 
-def build_report(images, args, tuned):
-    """All metrics, per subset."""
+def build_report(images, args, tuned, tuned_pixel):
+    """All metrics, per subset.
+
+    Args:
+        tuned (tuple | None): (image threshold, val F1) from --tune_on_val.
+        tuned_pixel (tuple | None): (pixel threshold, val pixel F1) from --tune_on_val.
+    """
     report = {"detection": {}, "localization_inpainting": {}, "localization_t2i_reference": {},
               "localization_all_ai_as_training_log": {}, "source": {}}
     for subset in SUBSETS:
@@ -357,6 +427,13 @@ def build_report(images, args, tuned):
         report["tuned_image_threshold"] = {"threshold": threshold, "val_f1": val_f1, "test": {}}
         for subset in SUBSETS:
             report["tuned_image_threshold"]["test"][subset] = detection_metrics(select(images, subset), threshold)
+    if tuned_pixel is not None:
+        pixel_threshold, val_pixel_f1 = tuned_pixel
+        report["tuned_pixel_threshold"] = {"threshold": pixel_threshold, "val_inpainting_f1": val_pixel_f1,
+                                           "test_inpainting": {}}
+        for subset in SUBSETS:
+            report["tuned_pixel_threshold"]["test_inpainting"][subset] = pixel_metrics(
+                select(images, subset, ["inpaint"]), prefix="tuned_px_")
     return report
 
 
@@ -426,6 +503,13 @@ def write_summary(report, args, epoch, output_dir):
             f"Detection at the val-tuned threshold {tuned['threshold']:.2f} (val F1 {tuned['val_f1']:.4f})",
             tuned["test"], detection_columns)
 
+    if "tuned_pixel_threshold" in report:
+        tuned_pixel = report["tuned_pixel_threshold"]
+        lines = lines + markdown_table(
+            f"Localization (inpainting only) at the val-tuned pixel threshold {tuned_pixel['threshold']:.2f} "
+            f"(val inpainting F1 {tuned_pixel['val_inpainting_f1']:.4f})",
+            tuned_pixel["test_inpainting"], pixel_columns[:4])
+
     text = "\n".join(lines)
     (output_dir / "summary.md").write_text(text, encoding="utf-8")
     print(text)
@@ -434,7 +518,7 @@ def write_summary(report, args, epoch, output_dir):
 def write_per_image(images, output_dir):
     """per_image.csv: one row per test image."""
     fieldnames = ["path", "subset", "category", "generator", "label", "prob", "source_label", "source_pred",
-                  "px_f1", "px_iou", "px_precision", "px_recall", "px_auc"]
+                  "px_f1", "px_iou", "px_precision", "px_recall", "px_auc", "tuned_px_f1", "tuned_px_iou"]
     with (output_dir / "per_image.csv").open("w", encoding="utf-8", newline="") as opened_file:
         writer = csv.DictWriter(opened_file, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
@@ -483,18 +567,26 @@ def main():
     model, epoch = load_model(checkpoint_path, args, device)
 
     tuned = None
+    tuned_pixel = None
+    tuned_pixel_threshold = None
     if args.tune_on_val:
-        print(f"Validation pass for the image threshold: {args.val_json}")
+        print(f"Validation pass for the image and pixel thresholds: {args.val_json}")
         val_datasets = build_dataset(args.val_json, args)
-        val_images = run_inference(model, val_datasets, list_images(val_datasets), args, device, with_pixels=False)
+        val_images = run_inference(model, val_datasets, list_images(val_datasets), args, device,
+                                   with_pixels=False, pixel_curve=True)
         tuned = best_threshold(val_images)
         print(f"Best image threshold on val: {tuned[0]:.2f} (val F1 {tuned[1]:.4f})")
+        tuned_pixel_threshold, val_pixel_f1 = best_pixel_threshold(val_images)
+        if tuned_pixel_threshold is not None:
+            tuned_pixel = (tuned_pixel_threshold, val_pixel_f1)
+            print(f"Best pixel threshold on val: {tuned_pixel_threshold:.2f} (val inpainting F1 {val_pixel_f1:.4f})")
 
     print(f"Test pass: {args.test_json}")
     test_datasets = build_dataset(args.test_json, args)
-    images = run_inference(model, test_datasets, list_images(test_datasets), args, device, with_pixels=True)
+    images = run_inference(model, test_datasets, list_images(test_datasets), args, device, with_pixels=True,
+                           tuned_pixel_threshold=tuned_pixel_threshold)
 
-    report = build_report(images, args, tuned)
+    report = build_report(images, args, tuned, tuned_pixel)
     report["checkpoint"] = str(checkpoint_path)
     report["epoch"] = epoch
     report["image_threshold"] = args.image_threshold
