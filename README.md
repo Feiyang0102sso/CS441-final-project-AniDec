@@ -138,6 +138,20 @@ candidate after reading `.local_demo/bn_optimization/selection.json`; if the bas
 wins, reuse its prior evaluation. The drivers above do not run the test set automatically.
 Pass the selected checkpoint to `script/evaluate.py` using the evaluation command above.
 
+An equal-budget follow-up compares the completed low-LR/frozen-BN candidate with
+uniform sampling **without replacement**. It visits 33,376 distinct training entries
+instead of 21,058; seven entries are omitted to keep the update count identical.
+After completing the preceding experiments:
+
+```powershell
+.venv\Scripts\python.exe script/without_replacement_experiment.py --plan_only
+.venv\Scripts\python.exe script/without_replacement_experiment.py --benchmark
+.venv\Scripts\python.exe -u script/without_replacement_experiment.py
+```
+
+Read `.local_demo/without_replacement/selection.json` before evaluating its selected
+candidate. See [the sampling-policy protocol](EXPERIMENT_WITHOUT_REPLACEMENT.md).
+
 Protocol details: [sampling experiment](EXPERIMENT_SMALL_REGIONS.md) and
 [BatchNorm diagnosis and optimization](OPTIMIZATION_BN.md).
 
@@ -163,6 +177,13 @@ not been established.
 See the [experiment report and machine-readable metrics](result/localization_20261128/README.md)
 and the [earlier project ablations](result/AniDec/README.md). Original and optimized
 weights are not included in these result files.
+
+The [without-replacement follow-up](result/without_replacement_20261128/README.md)
+increased unique training coverage to 99.98% at the same update budget. Validation
+small-region F1 was nearly tied (0.498542 vs. 0.498371); its paired 95% interval includes
+zero. Test small-region F1 was 0.496837 versus 0.496938, and overall inpainting F1 was
+0.798051 versus 0.798336. Broader coverage did not establish an accuracy improvement
+in this single-seed comparison.
 
 ## Standard training and repository layout
 
