@@ -50,3 +50,6 @@ data_pipeline/scrape_pixiv/artists.txt
 data_pipeline/resize.bat
 
 ckpts/
+
+# Local demo state, cached downloads, experiment weights and logs
+.local_demo/
