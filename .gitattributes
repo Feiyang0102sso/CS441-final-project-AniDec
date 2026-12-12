@@ -1,3 +1,6 @@
 *.sh text eol=lf
 /script/resnet18_baseline.py text eol=lf
 /script/report_resnet18_baseline.py text eol=lf
+/script/task_baselines.py text eol=lf
+/script/report_task_baselines.py text eol=lf
+/script/unet_baseline.py text eol=lf

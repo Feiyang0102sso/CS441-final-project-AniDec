@@ -1,0 +1,845 @@
+{
+  "source": {
+    "protocol": {
+      "task": "source",
+      "model": "ResNet-18, Linear(512,4)",
+      "initialization": "ImageNet-1K V1",
+      "pretrained_sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec",
+      "classes": [
+        "Real",
+        "FLUX",
+        "SDXL",
+        "SD"
+      ],
+      "image_size": 512,
+      "input": "complete RGB, ImageNet normalization, no center crop",
+      "augmentation": "existing RandomScale/JPEG; jointly transform image and mask",
+      "mask_rule": "raw=zeros, t2i=ones, inpaint=RGB mean>127.5; nearest-neighbor resize",
+      "loss": "unweighted cross entropy",
+      "train_images": 30983,
+      "validation_images": 3874,
+      "training_category_counts": {
+        "real": 6533,
+        "inpaint": 12225,
+        "t2i": 12225
+      },
+      "training_source_counts": {
+        "0": 6533,
+        "1": 8150,
+        "3": 8150,
+        "2": 8150
+      },
+      "batch_size": 8,
+      "accum_iter": 4,
+      "effective_batch": 32,
+      "seed": 42,
+      "num_workers": 2,
+      "max_epochs": 10,
+      "patience": 3,
+      "optimizer": "AdamW all parameters",
+      "lr": 0.0001,
+      "min_lr": 1e-06,
+      "weight_decay": 0.0001,
+      "scheduler": "cosine over planned optimizer attempts; no warmup",
+      "amp": "float16 CUDA, initial scale1024",
+      "sampling": "without replacement; every eligible training image once per epoch; retain partial batch",
+      "selection": "validation Macro-F1; accuracy tie-break",
+      "threshold": null,
+      "test_used_for_selection": false,
+      "unknown_source_rule": "exclude Pixiv AI (-100); retain Pixiv real as Real",
+      "manifest_hashes": {
+        "train": "a3f069b101fde886f5f17ddc5f4d4f2ef13cea84c190ccb6f8e31a42a9b5033a",
+        "train-pixiv": "55519da6cb59b131a214730a2da341801dfd6a6896bd52732c79a59202afb891",
+        "val": "f2904add89b3270fed9545c5da719f5a0f715a6ce3f747dd2112e1272912d874",
+        "val-pixiv": "f533f2e1e5beef0b59c02f88ea4a826efb219981e7680e398d079ef7f2a59e57"
+      },
+      "torch": "2.9.1+cu128"
+    },
+    "source_manifest": {
+      "script/task_baselines.py": "45f005be35ff1a57df0bb9b29ce32ee38d096eb122e2d5df4fd15b52b6b03ebb",
+      "script/resnet18_baseline.py": "555723dd2246db52f48c05b5e1358de85ff1833c794b9e45d5b5f5cbef2d2176",
+      "src/transforms/iml_transforms.py": "e58d65fdad9ec048bfe819d4bca60c2b88358285ce933544e760ae2045ecbef9",
+      "script/evaluate.py": "6dd80d2bd7b91b029fff3e1f690b42ff7350550d60e5fc2e21d37fd8fd2f8afc"
+    },
+    "selection": {
+      "selected_epoch": 9,
+      "validation_primary": 0.9570834942753242,
+      "validation_secondary": 0.9592152813629323,
+      "trained_epochs": 10,
+      "optimizer_attempts": 9690,
+      "amp_skips": 0,
+      "successful_updates": 9690,
+      "checkpoint_sha256": "f17e916682924b30b8f9e44774de9da8ff4d3da7c43b6bda3ddef893f430186d",
+      "test_used_for_selection": false
+    },
+    "test": {
+      "task": "source",
+      "epoch": 9,
+      "checkpoint_sha256": "f17e916682924b30b8f9e44774de9da8ff4d3da7c43b6bda3ddef893f430186d",
+      "test_manifest_hashes": {
+        "test": "a9b702dcfb8abd136557d5a9bbaffccbba8aaa4c4990d311313b73171bc99e62",
+        "test-pixiv": "e917f7e9891d22640db8e0ba79d5be83cfadcaf097b032430fd0c9cdb0e1048d"
+      },
+      "metrics": {
+        "all": {
+          "images": 3874,
+          "accuracy": 0.9646360351058337,
+          "macro_f1": 0.9627755825014002,
+          "f1_Real": 0.9235294117647059,
+          "f1_FLUX": 0.9941060903732809,
+          "f1_SDXL": 0.9911591355599214,
+          "f1_SD": 0.9423076923076923,
+          "confusion": [
+            [
+              785,
+              6,
+              4,
+              25
+            ],
+            [
+              5,
+              1012,
+              1,
+              0
+            ],
+            [
+              7,
+              0,
+              1009,
+              2
+            ],
+            [
+              83,
+              0,
+              4,
+              931
+            ]
+          ]
+        },
+        "generated": {
+          "images": 3698,
+          "accuracy": 0.9637641968631693,
+          "macro_f1": 0.9587529250868334,
+          "f1_Real": 0.9059955588452998,
+          "f1_FLUX": 0.9945945945945946,
+          "f1_SDXL": 0.9911591355599214,
+          "f1_SD": 0.9432624113475178,
+          "confusion": [
+            [
+              612,
+              5,
+              4,
+              23
+            ],
+            [
+              5,
+              1012,
+              1,
+              0
+            ],
+            [
+              7,
+              0,
+              1009,
+              2
+            ],
+            [
+              83,
+              0,
+              4,
+              931
+            ]
+          ]
+        },
+        "pixiv": {
+          "images": 176,
+          "accuracy": 0.9829545454545454,
+          "macro_f1": 0.9914040114613181,
+          "f1_Real": 0.9914040114613181,
+          "confusion": [
+            [
+              173,
+              1,
+              0,
+              2
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "inference_seconds": 56.29659729999548,
+      "parameters": 11178564,
+      "images_evaluated": 3874,
+      "test_used_for_selection": false
+    },
+    "comparison": {
+      "baseline": {
+        "all": {
+          "images": 3874,
+          "accuracy": 0.9646360351058337,
+          "macro_f1": 0.9627755825014002,
+          "f1_Real": 0.9235294117647059,
+          "f1_FLUX": 0.9941060903732809,
+          "f1_SDXL": 0.9911591355599214,
+          "f1_SD": 0.9423076923076923,
+          "confusion": [
+            [
+              785,
+              6,
+              4,
+              25
+            ],
+            [
+              5,
+              1012,
+              1,
+              0
+            ],
+            [
+              7,
+              0,
+              1009,
+              2
+            ],
+            [
+              83,
+              0,
+              4,
+              931
+            ]
+          ]
+        },
+        "generated": {
+          "images": 3698,
+          "accuracy": 0.9637641968631693,
+          "macro_f1": 0.9587529250868334,
+          "f1_Real": 0.9059955588452998,
+          "f1_FLUX": 0.9945945945945946,
+          "f1_SDXL": 0.9911591355599214,
+          "f1_SD": 0.9432624113475178,
+          "confusion": [
+            [
+              612,
+              5,
+              4,
+              23
+            ],
+            [
+              5,
+              1012,
+              1,
+              0
+            ],
+            [
+              7,
+              0,
+              1009,
+              2
+            ],
+            [
+              83,
+              0,
+              4,
+              931
+            ]
+          ]
+        },
+        "pixiv": {
+          "images": 176,
+          "accuracy": 0.9829545454545454,
+          "macro_f1": 0.9914040114613181,
+          "f1_Real": 0.9914040114613181,
+          "confusion": [
+            [
+              173,
+              1,
+              0,
+              2
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "anidec": {
+        "all": {
+          "images": 3874,
+          "accuracy": 0.9925141972121838,
+          "macro_f1": 0.9920467054576811,
+          "f1_Real": 0.9829683698296837,
+          "f1_FLUX": 0.9965703086722195,
+          "f1_SDXL": 0.9975502204801567,
+          "f1_SD": 0.9910979228486647,
+          "confusion": [
+            [
+              808,
+              6,
+              4,
+              2
+            ],
+            [
+              1,
+              1017,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1018,
+              0
+            ],
+            [
+              15,
+              0,
+              1,
+              1002
+            ]
+          ]
+        },
+        "generated": {
+          "images": 3698,
+          "accuracy": 0.9921579232017307,
+          "macro_f1": 0.9908866563439136,
+          "f1_Real": 0.978328173374613,
+          "f1_FLUX": 0.9965703086722195,
+          "f1_SDXL": 0.9975502204801567,
+          "f1_SD": 0.9910979228486647,
+          "confusion": [
+            [
+              632,
+              6,
+              4,
+              2
+            ],
+            [
+              1,
+              1017,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1018,
+              0
+            ],
+            [
+              15,
+              0,
+              1,
+              1002
+            ]
+          ]
+        },
+        "pixiv": {
+          "images": 176,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "f1_Real": 1.0,
+          "confusion": [
+            [
+              176,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "paired_effect": {
+      "baseline_minus_anidec": -0.02927112295628098,
+      "family_bootstrap_95_ci": [
+        -0.035355618543064495,
+        -0.02337737178237911
+      ],
+      "families": 820,
+      "resamples": 5000,
+      "seed": 42,
+      "training_seed_variance_included": false
+    },
+    "sanity": {
+      "training_majority_class": 1,
+      "majority_class_name": "FLUX",
+      "predict_training_majority": {
+        "images": 3874,
+        "accuracy": 0.2627774909654104,
+        "macro_f1": 0.10404742436631234,
+        "f1_Real": 0.0,
+        "f1_FLUX": 0.41618969746524936,
+        "f1_SDXL": 0.0,
+        "f1_SD": 0.0,
+        "confusion": [
+          [
+            0,
+            820,
+            0,
+            0
+          ],
+          [
+            0,
+            1018,
+            0,
+            0
+          ],
+          [
+            0,
+            1018,
+            0,
+            0
+          ],
+          [
+            0,
+            1018,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "verification": {
+      "source_and_manifest_hashes_match": true,
+      "checkpoint_finite_and_loadable": true,
+      "source_checks": {
+        "script/task_baselines.py": "exact",
+        "script/resnet18_baseline.py": "exact",
+        "src/transforms/iml_transforms.py": "exact",
+        "script/evaluate.py": "exact"
+      },
+      "validation_selection_verified": true,
+      "test_identities_and_labels_aligned": true,
+      "metrics_cross_checked": true,
+      "training_counts_and_steps_verified": true
+    }
+  },
+  "localization": {
+    "protocol": {
+      "task": "localization",
+      "model": "U-Net width32, BN, padded conv, transposed upsampling, four down/up stages",
+      "initialization": "PyTorch random initialization; fresh start for the stability retry",
+      "classes": [
+        "authentic pixel",
+        "AI pixel"
+      ],
+      "image_size": 512,
+      "input": "complete RGB, ImageNet normalization, no center crop",
+      "augmentation": "existing RandomScale/JPEG; jointly transform image and mask",
+      "mask_rule": "raw=zeros, t2i=ones, inpaint=RGB mean>127.5; nearest-neighbor resize",
+      "loss": "0.5 pixel-mean BCEWithLogits + 0.5 per-image soft Dice; smoothing=1; FP32 arithmetic",
+      "train_images": 33383,
+      "validation_images": 1530,
+      "training_category_counts": {
+        "real": 6533,
+        "inpaint": 12225,
+        "t2i": 14625
+      },
+      "training_source_counts": {
+        "0": 6533,
+        "1": 8150,
+        "3": 8150,
+        "2": 8150,
+        "-100": 2400
+      },
+      "batch_size": 4,
+      "accum_iter": 8,
+      "effective_batch": 32,
+      "seed": 42,
+      "num_workers": 2,
+      "max_epochs": 10,
+      "patience": 3,
+      "optimizer": "AdamW all parameters",
+      "lr": 0.001,
+      "min_lr": 1e-06,
+      "weight_decay": 0.0001,
+      "scheduler": "cosine over planned optimizer attempts; no warmup",
+      "amp": "bfloat16 CUDA convolution; FP32 loss and sigmoid probabilities; no GradScaler",
+      "gradient_clip_norm": 1.0,
+      "sampling": "without replacement; every training image once per epoch; retain partial batch",
+      "selection": "validation mean inpainting pixel F1 at0.5; IoU tie-break",
+      "threshold": 0.5,
+      "test_used_for_selection": false,
+      "unknown_source_rule": "retain Pixiv AI for localization, with all-one masks",
+      "manifest_hashes": {
+        "train": "a3f069b101fde886f5f17ddc5f4d4f2ef13cea84c190ccb6f8e31a42a9b5033a",
+        "train-pixiv": "55519da6cb59b131a214730a2da341801dfd6a6896bd52732c79a59202afb891",
+        "val": "f2904add89b3270fed9545c5da719f5a0f715a6ce3f747dd2112e1272912d874",
+        "val-pixiv": "f533f2e1e5beef0b59c02f88ea4a826efb219981e7680e398d079ef7f2a59e57"
+      },
+      "torch": "2.9.1+cu128"
+    },
+    "source_manifest": {
+      "script/unet_baseline.py": "85ad3014361e2469abb0a9c40e6ceec5fa3db662c16609dfc3a5fe89afea3de8",
+      "script/task_baselines.py": "45f005be35ff1a57df0bb9b29ce32ee38d096eb122e2d5df4fd15b52b6b03ebb",
+      "script/resnet18_baseline.py": "555723dd2246db52f48c05b5e1358de85ff1833c794b9e45d5b5f5cbef2d2176",
+      "src/transforms/iml_transforms.py": "e58d65fdad9ec048bfe819d4bca60c2b88358285ce933544e760ae2045ecbef9",
+      "script/evaluate.py": "6dd80d2bd7b91b029fff3e1f690b42ff7350550d60e5fc2e21d37fd8fd2f8afc"
+    },
+    "selection": {
+      "selected_epoch": 1,
+      "validation_primary": 0.437491675204882,
+      "validation_secondary": 0.32915197522629247,
+      "trained_epochs": 4,
+      "optimizer_attempts": 4176,
+      "amp_skips": 0,
+      "successful_updates": 4176,
+      "checkpoint_sha256": "10d3dd3a9a74f83cefec4b09acd3fd5ebe5daae4d09cfc5e6f865c1db0de5ddd",
+      "test_used_for_selection": false
+    },
+    "test": {
+      "task": "localization",
+      "epoch": 1,
+      "checkpoint_sha256": "10d3dd3a9a74f83cefec4b09acd3fd5ebe5daae4d09cfc5e6f865c1db0de5ddd",
+      "test_manifest_hashes": {
+        "test": "a9b702dcfb8abd136557d5a9bbaffccbba8aaa4c4990d311313b73171bc99e62",
+        "test-pixiv": "e917f7e9891d22640db8e0ba79d5be83cfadcaf097b032430fd0c9cdb0e1048d"
+      },
+      "metrics": {
+        "all": {
+          "images": 1527,
+          "f1": 0.4706259424762822,
+          "iou": 0.3576263820902438,
+          "precision": 0.39108351445027817,
+          "recall": 0.8932506928850241,
+          "auc": 0.6739587265457702
+        },
+        "generated": {
+          "images": 1527,
+          "f1": 0.4706259424762822,
+          "iou": 0.3576263820902438,
+          "precision": 0.39108351445027817,
+          "recall": 0.8932506928850241,
+          "auc": 0.6739587265457702
+        },
+        "pixiv": {
+          "images": 0
+        }
+      },
+      "inference_seconds": 158.97818359999656,
+      "parameters": 7763041,
+      "images_evaluated": 4174,
+      "test_used_for_selection": false,
+      "small_region": {
+        "images": 246,
+        "f1": 0.06390195405334365,
+        "iou": 0.03338231783984183,
+        "precision": 0.034176330244969626,
+        "recall": 0.8649974513434082,
+        "auc": 0.6879001116186204
+      },
+      "t2i_reference": {
+        "images": 1827,
+        "f1": 0.9573841109642537,
+        "iou": 0.9320730346111763,
+        "precision": 1.0,
+        "recall": 0.9320730346111763
+      },
+      "real_mean_pred_area": 0.71783106734113
+    },
+    "comparison": {
+      "baseline": {
+        "all": {
+          "images": 1527,
+          "f1": 0.4706259424762822,
+          "iou": 0.3576263820902438,
+          "precision": 0.39108351445027817,
+          "recall": 0.8932506928850241,
+          "auc": 0.6739587265457702
+        },
+        "generated": {
+          "images": 1527,
+          "f1": 0.4706259424762822,
+          "iou": 0.3576263820902438,
+          "precision": 0.39108351445027817,
+          "recall": 0.8932506928850241,
+          "auc": 0.6739587265457702
+        },
+        "pixiv": {
+          "images": 0
+        },
+        "small_region": {
+          "images": 246,
+          "f1": 0.06390195405334365,
+          "iou": 0.03338231783984183,
+          "precision": 0.034176330244969626,
+          "recall": 0.8649974513434082,
+          "auc": 0.6879001116186204
+        }
+      },
+      "anidec": {
+        "all": {
+          "images": 1527,
+          "f1": 0.7967758382428691,
+          "iou": 0.7142774424014213,
+          "precision": 0.8216403546188101,
+          "recall": 0.8115721077178069,
+          "auc": 0.9582215222798715
+        },
+        "generated": {
+          "images": 1527,
+          "f1": 0.7967758382428691,
+          "iou": 0.7142774424014213,
+          "precision": 0.8216403546188101,
+          "recall": 0.8115721077178069,
+          "auc": 0.9582215222798715
+        },
+        "pixiv": {
+          "images": 0
+        },
+        "small_region": {
+          "images": 246,
+          "f1": 0.493458217937632,
+          "iou": 0.38203345407513517,
+          "precision": 0.5209050631509025,
+          "recall": 0.5661752597112769,
+          "auc": 0.9160386947488598
+        }
+      }
+    },
+    "paired_effect": {
+      "baseline_minus_anidec": -0.32614989576658693,
+      "family_bootstrap_95_ci": [
+        -0.3439117182727088,
+        -0.3084742902367442
+      ],
+      "families": 509,
+      "resamples": 5000,
+      "seed": 42,
+      "training_seed_variance_included": false
+    },
+    "sanity": {
+      "predict_all_pixels_ai": {
+        "images": 1527,
+        "f1": 0.42682216833136466,
+        "iou": 0.30586100280401984,
+        "auc": 0.5
+      }
+    },
+    "verification": {
+      "source_and_manifest_hashes_match": true,
+      "checkpoint_finite_and_loadable": true,
+      "source_checks": {
+        "script/unet_baseline.py": "exact",
+        "script/task_baselines.py": "exact",
+        "script/resnet18_baseline.py": "exact",
+        "src/transforms/iml_transforms.py": "exact",
+        "script/evaluate.py": "exact"
+      },
+      "validation_selection_verified": true,
+      "test_identities_and_labels_aligned": true,
+      "metrics_cross_checked": true,
+      "training_counts_and_steps_verified": true
+    }
+  },
+  "detection": {
+    "baseline": {
+      "images": 4174,
+      "real": 820,
+      "ai": 3354,
+      "accuracy": 0.9482510781025395,
+      "f1": 0.9674011469966798,
+      "precision": 0.9795232273838631,
+      "recall": 0.9555754323196184,
+      "confusion_matrix": [
+        [
+          753,
+          67
+        ],
+        [
+          149,
+          3205
+        ]
+      ],
+      "auc": 0.9846086580275464,
+      "false_positive_rate": 0.08170731707317073
+    },
+    "anidec": {
+      "images": 4174,
+      "real": 820,
+      "ai": 3354,
+      "accuracy": 0.9853857211308098,
+      "f1": 0.9908696302948661,
+      "precision": 0.9948902915539525,
+      "recall": 0.986881335718545,
+      "confusion_matrix": [
+        [
+          803,
+          17
+        ],
+        [
+          44,
+          3310
+        ]
+      ],
+      "auc": 0.9959200517765464,
+      "false_positive_rate": 0.020731707317073172
+    },
+    "checkpoint_sha256": "ab07f1dd667035c372a2095e1f314ef3da75ca1bb39794c4fc098ea8852b7d56",
+    "reused_without_retraining": true
+  },
+  "reference_predictions_sha256": "ac04c34fde9b0718e9710135c526dca70524b90f23fdcacdc5ff9aa6668003d1",
+  "finetuned_anidec_references": {
+    "low_lr_frozen_bn": {
+      "localization": {
+        "images": 1527,
+        "f1": 0.7983363098489686,
+        "iou": 0.7157949479026967,
+        "precision": 0.8143714413562161,
+        "recall": 0.8214729430352509,
+        "auc": 0.9589998123724386
+      },
+      "small_region_f1": 0.4969377069157292,
+      "report_sha256": "f7031569cfa16740f5e3ef11f8df03249864a371c7ff0576a841aaa8ad23dae1"
+    },
+    "without_replacement": {
+      "localization": {
+        "images": 1527,
+        "f1": 0.7980505504360303,
+        "iou": 0.7155689526454266,
+        "precision": 0.8186456153551029,
+        "recall": 0.8165730877575234,
+        "auc": 0.9590421468815433
+      },
+      "small_region_f1": 0.49683664801227256,
+      "report_sha256": "410d7c3611ed5632f40032ebba3196727956a9583112e4460860d593ce7d0c3f"
+    }
+  },
+  "data_audit": {
+    "sha256": "9f4f85db66b1308e11a2529a4eab14594997228cb739b362c22426611d23ff67",
+    "splits": {
+      "train": {
+        "images": 33383,
+        "source_labels_match_original": true,
+        "mask_files": 4075
+      },
+      "val": {
+        "images": 4174,
+        "source_labels_match_original": true,
+        "mask_files": 510
+      }
+    },
+    "mask_hashes_rechecked": true
+  },
+  "scope": "Independent models; method comparison; one seed; no test selection; no new dataset collection",
+  "localization_fp16_failure": {
+    "completed_epochs": 1,
+    "model_tensors_finite": true,
+    "optimizer_tensors_finite": true,
+    "native_bf16_supported": true,
+    "last_checkpoint_sha256": "d15d4ffd215110e1d7cfc33e0a9544ae760c3e3701c23433cd3454c9a5d2436c",
+    "failure": "Non-finite training loss in epoch2; last logged image count32256/33383",
+    "mask_test_evaluated": false,
+    "original_protocol": {
+      "task": "localization",
+      "model": "U-Net width32, BN, padded conv, transposed upsampling, four down/up stages",
+      "initialization": "PyTorch random initialization",
+      "pretrained_sha256": null,
+      "classes": [
+        "authentic pixel",
+        "AI pixel"
+      ],
+      "image_size": 512,
+      "input": "complete RGB, ImageNet normalization, no center crop",
+      "augmentation": "existing RandomScale/JPEG; jointly transform image and mask",
+      "mask_rule": "raw=zeros, t2i=ones, inpaint=RGB mean>127.5; nearest-neighbor resize",
+      "loss": "0.5 pixel-mean BCEWithLogits + 0.5 per-image soft Dice; smoothing=1",
+      "train_images": 33383,
+      "validation_images": 1530,
+      "training_category_counts": {
+        "real": 6533,
+        "inpaint": 12225,
+        "t2i": 14625
+      },
+      "training_source_counts": {
+        "0": 6533,
+        "1": 8150,
+        "3": 8150,
+        "2": 8150,
+        "-100": 2400
+      },
+      "batch_size": 4,
+      "accum_iter": 8,
+      "effective_batch": 32,
+      "seed": 42,
+      "num_workers": 2,
+      "max_epochs": 10,
+      "patience": 3,
+      "optimizer": "AdamW all parameters",
+      "lr": 0.001,
+      "min_lr": 1e-06,
+      "weight_decay": 0.0001,
+      "scheduler": "cosine over planned optimizer attempts; no warmup",
+      "amp": "float16 CUDA, initial scale1024",
+      "sampling": "without replacement; every eligible training image once per epoch; retain partial batch",
+      "selection": "validation mean inpainting pixel F1 at0.5; IoU tie-break",
+      "threshold": 0.5,
+      "test_used_for_selection": false,
+      "unknown_source_rule": "exclude Pixiv AI (-100); retain Pixiv real as Real",
+      "manifest_hashes": {
+        "train": "a3f069b101fde886f5f17ddc5f4d4f2ef13cea84c190ccb6f8e31a42a9b5033a",
+        "train-pixiv": "55519da6cb59b131a214730a2da341801dfd6a6896bd52732c79a59202afb891",
+        "val": "f2904add89b3270fed9545c5da719f5a0f715a6ce3f747dd2112e1272912d874",
+        "val-pixiv": "f533f2e1e5beef0b59c02f88ea4a826efb219981e7680e398d079ef7f2a59e57"
+      },
+      "torch": "2.9.1+cu128"
+    },
+    "source_manifest": {
+      "script/task_baselines.py": "45f005be35ff1a57df0bb9b29ce32ee38d096eb122e2d5df4fd15b52b6b03ebb",
+      "script/resnet18_baseline.py": "555723dd2246db52f48c05b5e1358de85ff1833c794b9e45d5b5f5cbef2d2176",
+      "src/transforms/iml_transforms.py": "e58d65fdad9ec048bfe819d4bca60c2b88358285ce933544e760ae2045ecbef9",
+      "script/evaluate.py": "6dd80d2bd7b91b029fff3e1f690b42ff7350550d60e5fc2e21d37fd8fd2f8afc"
+    }
+  },
+  "localization_fp16_failure_record_sha256": "b8fed80a6b92ec6bdbfc98b2baa2f5f11d235eb2b720fb2342d5f1368e93e4d6"
+}

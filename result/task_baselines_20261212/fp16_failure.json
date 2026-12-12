@@ -1,0 +1,69 @@
+{
+  "completed_epochs": 1,
+  "model_tensors_finite": true,
+  "optimizer_tensors_finite": true,
+  "native_bf16_supported": true,
+  "last_checkpoint_sha256": "d15d4ffd215110e1d7cfc33e0a9544ae760c3e3701c23433cd3454c9a5d2436c",
+  "failure": "Non-finite training loss in epoch2; last logged image count32256/33383",
+  "mask_test_evaluated": false,
+  "original_protocol": {
+    "task": "localization",
+    "model": "U-Net width32, BN, padded conv, transposed upsampling, four down/up stages",
+    "initialization": "PyTorch random initialization",
+    "pretrained_sha256": null,
+    "classes": [
+      "authentic pixel",
+      "AI pixel"
+    ],
+    "image_size": 512,
+    "input": "complete RGB, ImageNet normalization, no center crop",
+    "augmentation": "existing RandomScale/JPEG; jointly transform image and mask",
+    "mask_rule": "raw=zeros, t2i=ones, inpaint=RGB mean>127.5; nearest-neighbor resize",
+    "loss": "0.5 pixel-mean BCEWithLogits + 0.5 per-image soft Dice; smoothing=1",
+    "train_images": 33383,
+    "validation_images": 1530,
+    "training_category_counts": {
+      "real": 6533,
+      "inpaint": 12225,
+      "t2i": 14625
+    },
+    "training_source_counts": {
+      "0": 6533,
+      "1": 8150,
+      "3": 8150,
+      "2": 8150,
+      "-100": 2400
+    },
+    "batch_size": 4,
+    "accum_iter": 8,
+    "effective_batch": 32,
+    "seed": 42,
+    "num_workers": 2,
+    "max_epochs": 10,
+    "patience": 3,
+    "optimizer": "AdamW all parameters",
+    "lr": 0.001,
+    "min_lr": 1e-06,
+    "weight_decay": 0.0001,
+    "scheduler": "cosine over planned optimizer attempts; no warmup",
+    "amp": "float16 CUDA, initial scale1024",
+    "sampling": "without replacement; every eligible training image once per epoch; retain partial batch",
+    "selection": "validation mean inpainting pixel F1 at0.5; IoU tie-break",
+    "threshold": 0.5,
+    "test_used_for_selection": false,
+    "unknown_source_rule": "exclude Pixiv AI (-100); retain Pixiv real as Real",
+    "manifest_hashes": {
+      "train": "a3f069b101fde886f5f17ddc5f4d4f2ef13cea84c190ccb6f8e31a42a9b5033a",
+      "train-pixiv": "55519da6cb59b131a214730a2da341801dfd6a6896bd52732c79a59202afb891",
+      "val": "f2904add89b3270fed9545c5da719f5a0f715a6ce3f747dd2112e1272912d874",
+      "val-pixiv": "f533f2e1e5beef0b59c02f88ea4a826efb219981e7680e398d079ef7f2a59e57"
+    },
+    "torch": "2.9.1+cu128"
+  },
+  "source_manifest": {
+    "script/task_baselines.py": "45f005be35ff1a57df0bb9b29ce32ee38d096eb122e2d5df4fd15b52b6b03ebb",
+    "script/resnet18_baseline.py": "555723dd2246db52f48c05b5e1358de85ff1833c794b9e45d5b5f5cbef2d2176",
+    "src/transforms/iml_transforms.py": "e58d65fdad9ec048bfe819d4bca60c2b88358285ce933544e760ae2045ecbef9",
+    "script/evaluate.py": "6dd80d2bd7b91b029fff3e1f690b42ff7350550d60e5fc2e21d37fd8fd2f8afc"
+  }
+}

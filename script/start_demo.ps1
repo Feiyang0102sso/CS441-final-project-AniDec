@@ -1,10 +1,11 @@
 param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
-$pythonExe = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $pythonExe)) { throw 'Missing .venv. See LOCAL_DEMO.md.' }
-New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '.local_demo') | Out-Null
-$infoFile = Join-Path $PSScriptRoot '.local_demo\server_info.json'
+$projectRoot = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $projectRoot
+$pythonExe = Join-Path $projectRoot '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $pythonExe)) { throw 'Missing .venv. See docs/LOCAL_DEMO.md.' }
+New-Item -ItemType Directory -Force -Path (Join-Path $projectRoot '.local_demo') | Out-Null
+$infoFile = Join-Path $projectRoot '.local_demo\server_info.json'
 function Get-DemoUrl {
     if (-not (Test-Path -LiteralPath $infoFile)) { return $null }
     try {
@@ -17,10 +18,10 @@ function Get-DemoUrl {
 }
 $demoUrl = Get-DemoUrl
 if (-not $demoUrl) {
-    $outLog = Join-Path $PSScriptRoot '.local_demo\server.stdout.log'
-    $errLog = Join-Path $PSScriptRoot '.local_demo\server.stderr.log'
+    $outLog = Join-Path $projectRoot '.local_demo\server.stdout.log'
+    $errLog = Join-Path $projectRoot '.local_demo\server.stderr.log'
     $demoProcess = Start-Process -FilePath $pythonExe -ArgumentList '-u', 'script\serve_demo.py' `
-        -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru `
+        -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog
     for ($attempt = 0; $attempt -lt 180; $attempt++) {
         Start-Sleep -Seconds 1

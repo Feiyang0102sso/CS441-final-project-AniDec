@@ -49,7 +49,7 @@ Checkpoints and raw data are excluded from Git. Existing AniDec checkpoints are 
 
 ## Results and handoff
 
-See the [completed baseline report](result/resnet18_baseline_20261212/README.md) for
+See the [completed baseline report](../result/resnet18_baseline_20261212/README.md) for
 test metrics, generated/Pixiv breakdowns, confusion matrices, ROC curves, training
 history and the paired original-work-family F1 interval. AniDec reference predictions
 come from `result/AniDec/metrics/best_model_per_image.csv`; image identities and labels

@@ -5,7 +5,7 @@ PyTorch 2.9.1 + CUDA 12.8, timm 1.0.22, and Gradio 5.49.1.
 
 ## Start
 
-Double-click `start_demo.cmd`. It reuses this demo's running server or starts a hidden
+Double-click [`script/start_demo.cmd`](../script/start_demo.cmd). It reuses this demo's running server or starts a hidden
 local server, then opens the browser. The actual address is recorded in
 `.local_demo/server_info.json`; normally it is http://127.0.0.1:7860/.
 Initial Python/CUDA startup can take about a minute. Click a test-set example, then Detect.

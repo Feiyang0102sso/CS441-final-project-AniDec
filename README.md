@@ -54,7 +54,7 @@ and an RTX 5070 Laptop GPU with 8 GB VRAM. From the repository root:
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
 .venv\Scripts\python.exe -m pip install -r requirements-demo.lock.txt
-.\start_demo.cmd
+.\script\start_demo.cmd
 ```
 
 The launcher starts a hidden local server or reuses its existing instance, then opens
@@ -63,7 +63,7 @@ it is <http://127.0.0.1:7860/>. It listens on the local computer only.
 
 ```powershell
 # Start without opening a browser
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start_demo.ps1 -NoBrowser
+powershell -NoProfile -ExecutionPolicy Bypass -File .\script\start_demo.ps1 -NoBrowser
 
 # Original UI entry point
 .venv\Scripts\python.exe app.py
@@ -73,7 +73,7 @@ The demo loads the **original checkpoint** above. The optimized experimental wei
 are saved separately when the optimization scripts are run. Example buttons require
 the corresponding test images; the upload workflow accepts your own image.
 
-See [LOCAL_DEMO.md](LOCAL_DEMO.md) for dependency details, functional checks, and stopping
+See [LOCAL_DEMO.md](docs/LOCAL_DEMO.md) for dependency details, functional checks, and stopping
 the server. `requirements-demo.txt` lists direct dependencies; the lock file records
 the complete tested environment. [`requirements.txt`](requirements.txt) covers the wider
 training and data pipeline dependencies without pinning a complete environment.
@@ -112,10 +112,29 @@ outputs of this baseline and are not assigned pixel/source scores.
 ```
 
 The checkpoint is selected by validation AUC, with fixed-threshold F1 as the tie-break.
-The selected model is tested once at threshold 0.5. See [BASELINE_RESNET18.md](BASELINE_RESNET18.md)
+The selected model is tested once at threshold 0.5. See [BASELINE_RESNET18.md](docs/BASELINE_RESNET18.md)
 for the recipe, training budget and scope of the comparison.
 The completed run is summarized in the [ResNet-18 baseline report](result/resnet18_baseline_20261212/README.md),
 with per-image predictions, training history and a paired comparison against AniDec.
+
+## Localization and source baselines
+
+Two additional independently trained RGB models complete the task coverage:
+a width-32 U-Net predicts pixel masks, and an ImageNet-initialized ResNet-18 predicts
+Real / FLUX / SDXL / SD. Source training excludes unknown-generator Pixiv AI images;
+U-Net trains on all images with real/AI masks. Each model uses its own validation-only
+checkpoint selection and a registered training budget. The binary detection baseline
+above is reused unchanged.
+
+Use [`script/task_baselines.py --task source`](script/task_baselines.py) for attribution
+and [`script/unet_baseline.py`](script/unet_baseline.py) for the stable localization
+recipe (BF16 convolutions, FP32 losses/probabilities and gradient clipping).
+
+See [TASK_BASELINES.md](docs/TASK_BASELINES.md) for exact architecture variants,
+losses, eligible image counts, commands and evaluation scope. The combined
+[three-task report](result/task_baselines_20261212/README.md) contains the final
+comparisons, training curves, confusion matrices and per-image scores. This comparison
+does not isolate the contribution of a single AniDec component.
 
 ## Localization experiments
 
@@ -171,10 +190,10 @@ After completing the preceding experiments:
 ```
 
 Read `.local_demo/without_replacement/selection.json` before evaluating its selected
-candidate. See [the sampling-policy protocol](EXPERIMENT_WITHOUT_REPLACEMENT.md).
+candidate. See [the sampling-policy protocol](docs/EXPERIMENT_WITHOUT_REPLACEMENT.md).
 
-Protocol details: [sampling experiment](EXPERIMENT_SMALL_REGIONS.md) and
-[BatchNorm diagnosis and optimization](OPTIMIZATION_BN.md).
+Protocol details: [sampling experiment](docs/EXPERIMENT_SMALL_REGIONS.md) and
+[BatchNorm diagnosis and optimization](docs/OPTIMIZATION_BN.md).
 
 ## Results from the November 28, 2026 runs
 
@@ -219,7 +238,7 @@ bash script/train.sh --no_final_test
 
 | Path | Purpose |
 |---|---|
-| `app.py`, `start_demo.*` | Interactive inference and Windows launchers |
+| `app.py`, `script/start_demo.*` | Interactive inference and Windows launchers |
 | `src/models/AniDet/` | Model, frequency extractors, losses, and mask refinement |
 | `src/datasets/`, `src/transforms/` | Manifest loading and augmentation |
 | `src/engine/`, `src/evaluation/` | Training and metric implementations |

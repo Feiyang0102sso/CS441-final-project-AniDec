@@ -51,5 +51,5 @@ All source/manifest hashes, epoch budgets, checkpoint selection and per-image me
 - [metrics.json](metrics.json): full-precision metrics, registered recipe and verification.
 - [epochs.csv](epochs.csv): complete epoch history.
 - [resnet18_per_image.csv](resnet18_per_image.csv): test identities, labels and probabilities.
-- [Training and evaluation commands](../../BASELINE_RESNET18.md). Checkpoints are kept outside Git.
+- [Training and evaluation commands](../../docs/BASELINE_RESNET18.md). Checkpoints are kept outside Git.
 - Model references: [ResNet paper](https://arxiv.org/abs/1512.03385), [torchvision implementation](https://docs.pytorch.org/vision/0.24/models/generated/torchvision.models.resnet18.html).

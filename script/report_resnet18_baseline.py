@@ -235,7 +235,7 @@ def main():
             '- [metrics.json](metrics.json): full-precision metrics, registered recipe and verification.',
             '- [epochs.csv](epochs.csv): complete epoch history.',
             '- [resnet18_per_image.csv](resnet18_per_image.csv): test identities, labels and probabilities.',
-            '- [Training and evaluation commands](../../BASELINE_RESNET18.md). Checkpoints are kept outside Git.',
+            '- [Training and evaluation commands](../../docs/BASELINE_RESNET18.md). Checkpoints are kept outside Git.',
             '- Model references: [ResNet paper](https://arxiv.org/abs/1512.03385), [torchvision implementation](https://docs.pytorch.org/vision/0.24/models/generated/torchvision.models.resnet18.html).','']
     (PUBLIC/'README.md').write_text('\n'.join(lines),encoding='utf-8')
     bundle = OUT/'resnet18_baseline_bundle.zip'
@@ -249,7 +249,7 @@ def main():
         for file in PUBLIC.iterdir():archive.write(file,'results/'+file.name)
         archive.write(ROOT/'script/resnet18_baseline.py','source/resnet18_baseline.py')
         archive.write(ROOT/'script/report_resnet18_baseline.py','source/report_resnet18_baseline.py')
-        archive.write(ROOT/'BASELINE_RESNET18.md','BASELINE_RESNET18.md')
+        archive.write(ROOT/'docs/BASELINE_RESNET18.md','BASELINE_RESNET18.md')
         archive.writestr('HANDOFF_README.txt',
             'Use this bundle alongside the project repository, not as a standalone source tree.\n'
             'Repository branch: baseline/resnet18-rgb\n'
