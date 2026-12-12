@@ -1,0 +1,521 @@
+{
+  "protocol": {
+    "model": "torchvision ResNet-18; fc=Linear(512,1)",
+    "task": "RGB real/AI classification only",
+    "image_size": 512,
+    "input": "RGB, complete image, bilinear resize; no center crop",
+    "normalization": "ImageNet mean/std",
+    "augmentation": "existing train RandomScale and JPEG compression",
+    "pretraining": "ImageNet-1K V1",
+    "pretrained_sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec",
+    "batch_size": 8,
+    "accum_iter": 4,
+    "num_workers": 2,
+    "max_epochs": 10,
+    "early_stopping_patience": 3,
+    "seed": 42,
+    "learning_rate": 0.0001,
+    "min_learning_rate": 1e-06,
+    "weight_decay": 0.0001,
+    "optimizer": "AdamW, betas=(0.9,0.999), all parameters trainable",
+    "scheduler": "cosine over planned optimizer attempts; no warmup",
+    "loss": "unweighted BCEWithLogits",
+    "amp_initial_scale": 1024.0,
+    "amp_dtype": "float16 on CUDA, including probability output",
+    "threshold": 0.5,
+    "selection": "highest validation ROC-AUC; break exact ties with fixed-threshold F1",
+    "sampling": "shuffle once per epoch without replacement; include final partial batch",
+    "train_images": 33383,
+    "validation_images": 4174,
+    "train_counts": {
+      "real": 6533,
+      "inpaint": 12225,
+      "t2i": 14625
+    },
+    "validation_counts": {
+      "real": 814,
+      "inpaint": 1530,
+      "t2i": 1830
+    },
+    "manifest_hashes": {
+      "train": "a3f069b101fde886f5f17ddc5f4d4f2ef13cea84c190ccb6f8e31a42a9b5033a",
+      "train-pixiv": "55519da6cb59b131a214730a2da341801dfd6a6896bd52732c79a59202afb891",
+      "val": "f2904add89b3270fed9545c5da719f5a0f715a6ce3f747dd2112e1272912d874",
+      "val-pixiv": "f533f2e1e5beef0b59c02f88ea4a826efb219981e7680e398d079ef7f2a59e57"
+    },
+    "torch": "2.9.1+cu128",
+    "torchvision_weights": "IMAGENET1K_V1",
+    "test_used_for_selection": false,
+    "mask_and_source_metrics": "not applicable"
+  },
+  "selection": {
+    "selected_epoch": 10,
+    "validation_auc": 0.9827448593073592,
+    "validation_f1": 0.9637975063842572,
+    "trained_epochs": 10,
+    "optimizer_attempts": 10440,
+    "successful_optimizer_steps": 10440,
+    "amp_skips": 0,
+    "checkpoint_sha256": "ab07f1dd667035c372a2095e1f314ef3da75ca1bb39794c4fc098ea8852b7d56",
+    "test_used_for_selection": false
+  },
+  "test": {
+    "checkpoint_sha256": "ab07f1dd667035c372a2095e1f314ef3da75ca1bb39794c4fc098ea8852b7d56",
+    "epoch": 10,
+    "threshold": 0.5,
+    "detection": {
+      "all": {
+        "images": 4174,
+        "real": 820,
+        "ai": 3354,
+        "accuracy": 0.9482510781025395,
+        "f1": 0.9674011469966798,
+        "precision": 0.9795232273838631,
+        "recall": 0.9555754323196184,
+        "confusion_matrix": [
+          [
+            753,
+            67
+          ],
+          [
+            149,
+            3205
+          ]
+        ],
+        "auc": 0.9846086580275464,
+        "false_positive_rate": 0.08170731707317073
+      },
+      "generated": {
+        "images": 3698,
+        "real": 644,
+        "ai": 3054,
+        "accuracy": 0.9564629529475392,
+        "f1": 0.973384030418251,
+        "precision": 0.9829716193656094,
+        "recall": 0.9639816633922724,
+        "confusion_matrix": [
+          [
+            593,
+            51
+          ],
+          [
+            110,
+            2944
+          ]
+        ],
+        "auc": 0.9870117390084077,
+        "false_positive_rate": 0.07919254658385093
+      },
+      "pixiv": {
+        "images": 476,
+        "real": 176,
+        "ai": 300,
+        "accuracy": 0.884453781512605,
+        "f1": 0.9046793760831889,
+        "precision": 0.9422382671480144,
+        "recall": 0.87,
+        "confusion_matrix": [
+          [
+            160,
+            16
+          ],
+          [
+            39,
+            261
+          ]
+        ],
+        "auc": 0.9595738636363635,
+        "false_positive_rate": 0.09090909090909091
+      }
+    },
+    "by_generator": {
+      "FLUX": {
+        "images": 1018,
+        "detection_rate": 0.9783889980353635
+      },
+      "SDXL": {
+        "images": 1018,
+        "detection_rate": 0.9833005893909627
+      },
+      "SD": {
+        "images": 1018,
+        "detection_rate": 0.9302554027504911
+      },
+      "Pixiv AI": {
+        "images": 300,
+        "detection_rate": 0.87
+      }
+    },
+    "test_manifest_hashes": {
+      "test": "a9b702dcfb8abd136557d5a9bbaffccbba8aaa4c4990d311313b73171bc99e62",
+      "test-pixiv": "e917f7e9891d22640db8e0ba79d5be83cfadcaf097b032430fd0c9cdb0e1048d"
+    },
+    "inference_seconds": 51.79754940000021,
+    "parameters": 11177025,
+    "source_attribution": "not applicable",
+    "localization": "not applicable"
+  },
+  "comparison": {
+    "majority_class": {
+      "all": {
+        "images": 4174,
+        "real": 820,
+        "ai": 3354,
+        "accuracy": 0.8035457594633445,
+        "f1": 0.8910733262486716,
+        "precision": 0.8035457594633445,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            820
+          ],
+          [
+            0,
+            3354
+          ]
+        ],
+        "auc": 0.5,
+        "false_positive_rate": 1.0
+      },
+      "generated": {
+        "images": 3698,
+        "real": 644,
+        "ai": 3054,
+        "accuracy": 0.8258518117901569,
+        "f1": 0.9046208530805687,
+        "precision": 0.8258518117901569,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            644
+          ],
+          [
+            0,
+            3054
+          ]
+        ],
+        "auc": 0.5,
+        "false_positive_rate": 1.0
+      },
+      "pixiv": {
+        "images": 476,
+        "real": 176,
+        "ai": 300,
+        "accuracy": 0.6302521008403361,
+        "f1": 0.7731958762886598,
+        "precision": 0.6302521008403361,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            176
+          ],
+          [
+            0,
+            300
+          ]
+        ],
+        "auc": 0.5,
+        "false_positive_rate": 1.0
+      }
+    },
+    "resnet18": {
+      "all": {
+        "images": 4174,
+        "real": 820,
+        "ai": 3354,
+        "accuracy": 0.9482510781025395,
+        "f1": 0.9674011469966798,
+        "precision": 0.9795232273838631,
+        "recall": 0.9555754323196184,
+        "confusion_matrix": [
+          [
+            753,
+            67
+          ],
+          [
+            149,
+            3205
+          ]
+        ],
+        "auc": 0.9846086580275464,
+        "false_positive_rate": 0.08170731707317073
+      },
+      "generated": {
+        "images": 3698,
+        "real": 644,
+        "ai": 3054,
+        "accuracy": 0.9564629529475392,
+        "f1": 0.973384030418251,
+        "precision": 0.9829716193656094,
+        "recall": 0.9639816633922724,
+        "confusion_matrix": [
+          [
+            593,
+            51
+          ],
+          [
+            110,
+            2944
+          ]
+        ],
+        "auc": 0.9870117390084077,
+        "false_positive_rate": 0.07919254658385093
+      },
+      "pixiv": {
+        "images": 476,
+        "real": 176,
+        "ai": 300,
+        "accuracy": 0.884453781512605,
+        "f1": 0.9046793760831889,
+        "precision": 0.9422382671480144,
+        "recall": 0.87,
+        "confusion_matrix": [
+          [
+            160,
+            16
+          ],
+          [
+            39,
+            261
+          ]
+        ],
+        "auc": 0.9595738636363635,
+        "false_positive_rate": 0.09090909090909091
+      }
+    },
+    "anidec": {
+      "all": {
+        "images": 4174,
+        "real": 820,
+        "ai": 3354,
+        "accuracy": 0.9853857211308098,
+        "f1": 0.9908696302948661,
+        "precision": 0.9948902915539525,
+        "recall": 0.986881335718545,
+        "confusion_matrix": [
+          [
+            803,
+            17
+          ],
+          [
+            44,
+            3310
+          ]
+        ],
+        "auc": 0.9959200517765464,
+        "false_positive_rate": 0.020731707317073172
+      },
+      "generated": {
+        "images": 3698,
+        "real": 644,
+        "ai": 3054,
+        "accuracy": 0.9916170903190914,
+        "f1": 0.9949238578680203,
+        "precision": 0.9950867998689813,
+        "recall": 0.9947609692206941,
+        "confusion_matrix": [
+          [
+            629,
+            15
+          ],
+          [
+            16,
+            3038
+          ]
+        ],
+        "auc": 0.9964518074249431,
+        "false_positive_rate": 0.023291925465838508
+      },
+      "pixiv": {
+        "images": 476,
+        "real": 176,
+        "ai": 300,
+        "accuracy": 0.9369747899159664,
+        "f1": 0.9477351916376306,
+        "precision": 0.9927007299270073,
+        "recall": 0.9066666666666666,
+        "confusion_matrix": [
+          [
+            174,
+            2
+          ],
+          [
+            28,
+            272
+          ]
+        ],
+        "auc": 0.9881912878787878,
+        "false_positive_rate": 0.011363636363636364
+      }
+    }
+  },
+  "comparison_by_edit_type": {
+    "inpaint_vs_real": {
+      "majority_class": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.7033625057577153,
+        "f1": 0.8258518117901569,
+        "precision": 0.7033625057577153,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            644
+          ],
+          [
+            0,
+            1527
+          ]
+        ],
+        "auc": 0.5,
+        "false_positive_rate": 1.0
+      },
+      "resnet18": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.9267618608935975,
+        "f1": 0.9469469469469469,
+        "precision": 0.9653061224489796,
+        "recall": 0.9292730844793713,
+        "confusion_matrix": [
+          [
+            593,
+            51
+          ],
+          [
+            108,
+            1419
+          ]
+        ],
+        "auc": 0.9755986446855158,
+        "false_positive_rate": 0.07919254658385093
+      },
+      "anidec": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.9857208659603869,
+        "f1": 0.9898460530625615,
+        "precision": 0.990170380078637,
+        "recall": 0.9895219384413884,
+        "confusion_matrix": [
+          [
+            629,
+            15
+          ],
+          [
+            16,
+            1511
+          ]
+        ],
+        "auc": 0.9960092049119982,
+        "false_positive_rate": 0.023291925465838508
+      }
+    },
+    "t2i_vs_real": {
+      "majority_class": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.7033625057577153,
+        "f1": 0.8258518117901569,
+        "precision": 0.7033625057577153,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            644
+          ],
+          [
+            0,
+            1527
+          ]
+        ],
+        "auc": 0.5,
+        "false_positive_rate": 1.0
+      },
+      "resnet18": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.9755872869645325,
+        "f1": 0.9829197550757331,
+        "precision": 0.9676395939086294,
+        "recall": 0.9986902423051736,
+        "confusion_matrix": [
+          [
+            593,
+            51
+          ],
+          [
+            2,
+            1525
+          ]
+        ],
+        "auc": 0.9984248333312995,
+        "false_positive_rate": 0.07919254658385093
+      },
+      "anidec": {
+        "images": 2171,
+        "real": 644,
+        "ai": 1527,
+        "accuracy": 0.9930907415937356,
+        "f1": 0.9951124144672532,
+        "precision": 0.9902723735408561,
+        "recall": 1.0,
+        "confusion_matrix": [
+          [
+            629,
+            15
+          ],
+          [
+            0,
+            1527
+          ]
+        ],
+        "auc": 0.9968944099378881,
+        "false_positive_rate": 0.023291925465838508
+      }
+    }
+  },
+  "paired_f1_effect": {
+    "f1_resnet18_minus_anidec": -0.023468483298186293,
+    "family_bootstrap_95_ci": [
+      -0.028176728330747837,
+      -0.01889249204844243
+    ],
+    "families": 1120,
+    "resamples": 5000,
+    "seed": 42,
+    "training_seed_variance_included": false
+  },
+  "verification": {
+    "images_aligned": 4174,
+    "validation_images": 4174,
+    "train_images_per_epoch": 33383,
+    "selection_rule_verified": true,
+    "test_used_for_selection": false,
+    "source_and_manifest_hashes_match": true,
+    "source_checks": {
+      "script/resnet18_baseline.py": "exact",
+      "src/transforms/iml_transforms.py": "exact"
+    },
+    "all_checkpoint_tensors_finite": true,
+    "imagenet_encoder_finetuned": true,
+    "rgb_channels": 3,
+    "binary_outputs": 1,
+    "original_anidec_checkpoint_verified_if_present": true,
+    "metrics_match_existing_evaluator": true,
+    "checkpoint_sha256": "ab07f1dd667035c372a2095e1f314ef3da75ca1bb39794c4fc098ea8852b7d56",
+    "reference_predictions_sha256": "ac04c34fde9b0718e9710135c526dca70524b90f23fdcacdc5ff9aa6668003d1",
+    "optimizer_attempts": 10440,
+    "successful_optimizer_steps": 10440,
+    "amp_skips": 0
+  }
+}

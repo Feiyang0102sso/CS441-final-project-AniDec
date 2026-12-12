@@ -96,6 +96,27 @@ masks are reported separately. Source attribution uses 3,874 known-source images
 Pixiv AI works have unknown generators and are excluded from that task. The demo's
 source prediction is limited to its four training classes.
 
+## RGB classification baseline
+
+[`script/resnet18_baseline.py`](script/resnet18_baseline.py) trains a standard RGB-only
+ResNet-18 binary classifier initialized with ImageNet-1K weights. It uses the same
+split manifests and full 512x512 images. Localization and source attribution are not
+outputs of this baseline and are not assigned pixel/source scores.
+
+```powershell
+.venv\Scripts\python.exe script/resnet18_baseline.py --stage plan
+.venv\Scripts\python.exe script/resnet18_baseline.py --stage benchmark
+.venv\Scripts\python.exe -u script/resnet18_baseline.py --stage train
+.venv\Scripts\python.exe -u script/resnet18_baseline.py --stage evaluate
+.venv\Scripts\python.exe script/report_resnet18_baseline.py
+```
+
+The checkpoint is selected by validation AUC, with fixed-threshold F1 as the tie-break.
+The selected model is tested once at threshold 0.5. See [BASELINE_RESNET18.md](BASELINE_RESNET18.md)
+for the recipe, training budget and scope of the comparison.
+The completed run is summarized in the [ResNet-18 baseline report](result/resnet18_baseline_20261212/README.md),
+with per-image predictions, training history and a paired comparison against AniDec.
+
 ## Localization experiments
 
 The experiment drivers use the same original checkpoint and select candidates using
